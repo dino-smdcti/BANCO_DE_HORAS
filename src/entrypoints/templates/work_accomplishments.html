@@ -1,13 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 {% set guide_items = [
-    'Metas são objetivos com data-alvo e pontos, para gamificar o desempenho do time.',
-    'Gestores e admins criam metas com início, data-alvo, pontos e responsável.',
-    'Uma meta vira "Atingida" quando ganha data de fim; sem data de fim e com a data-alvo vencida, fica "Atrasada".',
+    'Metas são os Objetivos (O) do OKR: tema, período, data-alvo e pontos.',
+    'As tarefas do Kanban vinculadas a uma meta funcionam como Resultados-chave / iniciativas (KRs).',
+    'O progresso do objetivo é a média do andamento dessas tarefas (checklist concluído).',
+    'Uma meta sem tarefas vinculadas usa o status tradicional: atingida quando ganha data de fim.',
     'O placar soma os pontos das metas atingidas por cada pessoa.',
 ] %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3 mb-0"><i class="bi bi-trophy"></i> Metas</h1>
+    <div>
+        <h1 class="h3 mb-0"><i class="bi bi-trophy"></i> Metas <span class="text-muted fs-6">· OKR</span></h1>
+        <div class="small text-muted">Objetivos do time conectados às tarefas do Kanban.</div>
+    </div>
     {% if user_role in MANAGEMENT_ROLES %}
     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createAccomplishmentModal">
         <i class="bi bi-plus-lg"></i> Nova meta
@@ -15,6 +19,24 @@
     {% endif %}
 </div>
 {% include "_work_guide.html" %}
+
+<div class="alert alert-light border d-flex gap-2 align-items-start mb-4">
+    <i class="bi bi-diagram-2 fs-5 text-primary"></i>
+    <div class="small">
+        <strong>Como o OKR conversa com o Kanban:</strong>
+        a meta é o <strong>objetivo</strong>; cada tarefa vinculada é um <strong>resultado-chave / iniciativa</strong>.
+        Ao mover os cartões e concluir checklists no Kanban, a barra de progresso do objetivo se atualiza.
+    </div>
+</div>
+
+{% if okr_summary and okr_summary.total %}
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3"><div class="card shadow-sm text-center"><div class="card-body"><div class="fs-3 fw-bold">{{ okr_summary.total }}</div><small class="text-muted">Objetivos</small></div></div></div>
+    <div class="col-6 col-md-3"><div class="card shadow-sm text-center"><div class="card-body"><div class="fs-3 fw-bold text-primary">{{ okr_summary.on_track }}</div><small class="text-muted">Em andamento</small></div></div></div>
+    <div class="col-6 col-md-3"><div class="card shadow-sm text-center"><div class="card-body"><div class="fs-3 fw-bold text-danger">{{ okr_summary.late }}</div><small class="text-muted">Atrasados</small></div></div></div>
+    <div class="col-6 col-md-3"><div class="card shadow-sm text-center"><div class="card-body"><div class="fs-3 fw-bold text-success">{{ okr_summary.achieved }}</div><small class="text-muted">Atingidos</small></div></div></div>
+</div>
+{% endif %}
 
 {% if leaderboard %}
 <div class="card shadow-sm mb-4">
@@ -49,8 +71,9 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label">Título</label>
-                        <input type="text" name="title" class="form-control" required>
+                        <label class="form-label">Objetivo (O)</label>
+                        <input type="text" name="title" class="form-control" placeholder="Ex.: Reduzir o tempo de atendimento" required>
+                        <div class="form-text">Depois vincule tarefas do Kanban a esta meta para acompanhar os resultados-chave.</div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Descrição</label>
@@ -144,8 +167,39 @@
                     {% endif %}
                 </div>
 
-                {% if user_role in MANAGEMENT_ROLES %}
-                <div class="d-flex gap-2 mt-2">
+                {% set progress = objective_progress.get(acc.accomplishment_id, {'percent': 0, 'health': 'on_track', 'uses_tasks': False, 'task_count': 0, 'active_task_count': 0, 'completed_task_count': 0, 'linked_tasks': []}) %}
+                <div class="d-flex justify-content-between align-items-center small mb-1">
+                    <span class="text-muted"><i class="bi bi-activity"></i> Progresso OKR</span>
+                    <span class="fw-semibold">{{ progress.percent }}%</span>
+                </div>
+                <div class="progress mb-2" style="height: 10px;" role="progressbar" aria-valuenow="{{ progress.percent }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar {{ 'bg-success' if progress.health == 'achieved' else 'bg-danger' if progress.health == 'late' else 'bg-primary' }}" style="width: {{ progress.percent }}%;"></div>
+                </div>
+                <div class="small text-muted mb-2">
+                    {% if progress.uses_tasks %}
+                        <i class="bi bi-kanban"></i> {{ progress.completed_task_count }}/{{ progress.active_task_count }} iniciativas concluídas
+                    {% elif progress.task_count %}
+                        <i class="bi bi-kanban"></i> {{ progress.task_count }} tarefa(s) vinculada(s), nenhuma ativa
+                    {% else %}
+                        <i class="bi bi-info-circle"></i> Sem tarefas vinculadas — progresso pelo status da meta
+                    {% endif %}
+                </div>
+
+                {% if progress.linked_tasks %}
+                <div class="d-flex flex-wrap gap-1 mb-2">
+                    {% for linked_task in progress.linked_tasks %}
+                    <span class="badge {{ 'bg-success' if linked_task.status == 'done' else 'bg-danger' if linked_task.status == 'cancelled' else 'bg-light text-dark border' }}" title="{{ stage_labels.get(linked_task.status, linked_task.status) }}">
+                        <i class="bi bi-kanban"></i> {{ linked_task.title }}
+                    </span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <div class="d-flex gap-2 flex-wrap align-items-center mt-2">
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('work_dashboard') }}?objective_id={{ acc.accomplishment_id }}">
+                        <i class="bi bi-kanban"></i> Ver no Kanban
+                    </a>
+                    {% if user_role in MANAGEMENT_ROLES %}
                     <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editAccomplishmentModal{{ acc.accomplishment_id }}">
                         <i class="bi bi-pencil"></i> Editar
                     </button>
@@ -153,8 +207,10 @@
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Excluir esta meta?');"><i class="bi bi-trash"></i></button>
                     </form>
+                    {% endif %}
                 </div>
 
+                {% if user_role in MANAGEMENT_ROLES %}
                 <div class="modal fade" id="editAccomplishmentModal{{ acc.accomplishment_id }}" tabindex="-1">
                     <div class="modal-dialog">
                         <div class="modal-content">

@@ -64,6 +64,7 @@ from src.service_layer.clock_service import (
         submit_justification,
 )
 from src.service_layer.notifications import add_notification, mark_notifications_as_read
+from src.service_layer.okr_service import objective_progress, objective_rollup, task_completion_ratio
 from src.service_layer.clock_request_service import create_clock_request, get_superior_id, list_all_clock_requests, list_clock_requests_for_superior, list_clock_requests_for_user, review_clock_request
 from src.service_layer.metrics_service import compute_period_metrics, format_minutes, generate_bulk_report_excel, list_clocking_users, team_name_for
 from src.service_layer.permissions import ensure_manager, ensure_managed_user, ensure_not_self
@@ -167,6 +168,9 @@ __all__ = [
         "mark_notifications_as_read",
         "meta_leaderboard",
         "meta_status",
+        "objective_progress",
+        "objective_rollup",
+        "task_completion_ratio",
         "promote_to_manager",
         "register_user",
         "remove_attestation_day",

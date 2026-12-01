@@ -70,6 +70,8 @@
                     <td>
                         <strong>{{ r.title }}</strong>
                         {% if r.team_id %}<span class="badge text-bg-light border ms-1">{{ report.team_labels.get(r.team_id, '---') }}</span>{% endif %}
+                        {% if r.objective_title %}<span class="badge text-bg-light border ms-1"><i class="bi bi-bullseye text-primary"></i> {{ r.objective_title }}</span>{% endif %}
+                        {% if 'progress' in r %}<span class="badge {{ 'bg-success' if r.progress >= 100 else 'bg-primary' }} ms-1">{{ r.progress }}%</span>{% endif %}
                     </td>
                     {% if 'score' in r %}<td class="text-end">{{ r.score }}</td>{% endif %}
                 </tr>

@@ -70,7 +70,20 @@ def work_dashboard():
                 in_scope = [k for k in kpis if k["team_id"] in scoped_ids]
                 summary = _dashboard_summary(in_scope)
                 recent = _recent_activity(uow, scoped_ids)
-                tasks = services.list_tasks(uow, current_user.id)
+                all_tasks = services.list_tasks(uow, current_user.id)
+                objectives = services.list_accomplishments(uow, current_user.id)
+                okr = services.objective_rollup(objectives, all_tasks)
+                objective_labels = {
+                        objective.accomplishment_id: objective.title
+                        for objective in objectives
+                }
+                selected_objective = _selected_objective(objectives)
+                tasks = all_tasks
+                if selected_objective:
+                        tasks = [
+                                task for task in all_tasks
+                                if task.accomplishment_id == selected_objective.accomplishment_id
+                        ]
                 tasks_by_stage = _group_tasks_by_stage(tasks)
                 stage_counts = {stage: len(tasks_by_stage.get(stage, [])) for stage in BOARD_STAGES}
                 task_stage_map = {task.task_id: _normalise_stage(task.status) for task in tasks}
@@ -89,7 +102,23 @@ def work_dashboard():
                         stage_counts=stage_counts,
                         task_stage_map=task_stage_map,
                         metrics=metrics,
+                        objectives=objectives,
+                        objective_labels=objective_labels,
+                        objective_progress=okr["progress"],
+                        okr_summary=okr,
+                        selected_objective=selected_objective,
                 )
+
+
+def _selected_objective(objectives):
+        """Resolve ?objective_id= to a visible objective (None when absent/invalid)."""
+        objective_id = request.args.get("objective_id", type=int)
+        if not objective_id:
+                return None
+        return next(
+                (objective for objective in objectives if objective.accomplishment_id == objective_id),
+                None,
+        )
 
 
 def _normalise_stage(status):
@@ -191,6 +220,17 @@ def work_tasks():
         uow = new_uow()
         with uow:
                 tasks = services.list_tasks(uow, current_user.id)
+                objectives = services.list_accomplishments(uow, current_user.id)
+                objective_labels = {
+                        objective.accomplishment_id: objective.title
+                        for objective in objectives
+                }
+                selected_objective = _selected_objective(objectives)
+                if selected_objective:
+                        tasks = [
+                                task for task in tasks
+                                if task.accomplishment_id == selected_objective.accomplishment_id
+                        ]
                 all_teams = services.list_teams(uow)
                 all_users = uow.users.list_all()
                 managed = all_teams if is_management_role(current_user.role) else []
@@ -216,6 +256,9 @@ def work_tasks():
                         user_role=current_user.role,
                         board_stages=BOARD_STAGES,
                         stage_labels=TASK_STATUS_LABELS,
+                        objectives=objectives,
+                        objective_labels=objective_labels,
+                        selected_objective=selected_objective,
                 )
 
 
@@ -243,6 +286,7 @@ def work_tasks_create():
                         assignee_id=request.form.get("assignee_id") or None,
                         due_date=_optional_date(request.form.get("due_date")),
                         event_id=request.form.get("event_id") or None,
+                        accomplishment_id=request.form.get("accomplishment_id") or None,
                 )
                 flash("Tarefa criada.", "success")
         except (ValueError, PermissionError) as error:
@@ -277,7 +321,12 @@ def work_tasks_edit(task_id):
                         assignee_id=request.form.get("assignee_id") or None,
                         due_date=_optional_date(request.form.get("due_date") or None),
                         event_id=request.form.get("event_id") or None,
+                        accomplishment_id=request.form.get("accomplishment_id") or None,
                         clear_event=not bool(request.form.get("event_id")),
+                        clear_accomplishment=(
+                                "accomplishment_id" in request.form
+                                and not request.form.get("accomplishment_id")
+                        ),
                 )
                 flash("Tarefa atualizada.", "success")
         except (ValueError, PermissionError) as error:
@@ -348,6 +397,8 @@ def work_accomplishments():
                 users = sorted(all_users, key=lambda u: (u.profile.full_name or u.email).lower())
                 status_map = {acc.accomplishment_id: services.meta_status(acc) for acc in accomplishments}
                 leaderboard = services.meta_leaderboard(uow, current_user.id)
+                tasks = services.list_tasks(uow, current_user.id)
+                okr = services.objective_rollup(accomplishments, tasks)
                 return render_template(
                         "work_accomplishments.html",
                         accomplishments=accomplishments,
@@ -359,6 +410,9 @@ def work_accomplishments():
                         status_map=status_map,
                         status_labels=services.META_STATUS_LABELS,
                         leaderboard=leaderboard,
+                        objective_progress=okr["progress"],
+                        okr_summary=okr,
+                        stage_labels=TASK_STATUS_LABELS,
                 )
 
 
@@ -858,12 +912,19 @@ def work_exec_team(team_id):
                 all_teams, team_labels, user_labels, users = _culture_context(uow)
                 ideas = uow.users.list_ideas_by_team(team_id)
                 implements = [i for i in ideas if i.status == "implemented"]
+                team_accomplishments = uow.users.list_accomplishments_by_team(team_id)
+                team_tasks = uow.users.list_tasks_by_team(team_id)
+                progress = {
+                        acc.accomplishment_id: services.objective_progress(acc, team_tasks)
+                        for acc in team_accomplishments
+                }
                 return render_template(
                         "work_exec_team.html",
                         team_kpi=team_kpi,
                         team_labels=team_labels,
                         user_labels=user_labels,
-                        accomplishments=uow.users.list_accomplishments_by_team(team_id),
+                        accomplishments=team_accomplishments,
+                        objective_progress=progress,
                         ideas=ideas,
                         implemented_count=len(implements),
                         kudos=uow.users.list_kudos_by_team(team_id),

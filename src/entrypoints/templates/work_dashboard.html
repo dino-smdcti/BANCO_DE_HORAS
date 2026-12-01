@@ -1,14 +1,19 @@
 {% extends "base.html" %}
 {% block content %}
 {% set guide_items = [
-    'O Painel reúne o Kanban e os indicadores de todos os times no seu escopo.',
+    'O Painel conecta os Objetivos (Metas/OKR) aos cartões do Kanban.',
+    'Cada objetivo mostra o progresso calculado a partir das tarefas vinculadas a ele.',
     'Arraste os cartões entre as colunas (ou use a seta de cada cartão) para mover a tarefa de estágio.',
     'A tarefa entra em "Aguardando Aprovação" quando o checklist é concluído; só um gestor aprova (Concluído) ou devolve.',
     'Os gráficos abaixo resumem tarefas, ideias, likes e auditorias 5S.',
 ] %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3 mb-0"><i class="bi bi-speedometer2"></i> Painel Workforce</h1>
+    <div>
+        <h1 class="h3 mb-0"><i class="bi bi-speedometer2"></i> Painel Workforce</h1>
+        <div class="small text-muted">OKR + Kanban: objetivos, iniciativas e execução no mesmo lugar.</div>
+    </div>
     <div class="d-flex gap-2">
+        <a class="btn btn-outline-primary" href="{{ url_for('work_accomplishments') }}"><i class="bi bi-trophy"></i> Metas (OKR)</a>
         <a class="btn btn-outline-primary" href="{{ url_for('work_tasks') }}"><i class="bi bi-list-check"></i> Tarefas</a>
         {% if current_user.role in ADMIN_ROLES %}
             <a class="btn btn-outline-primary" href="{{ url_for('work_exec') }}"><i class="bi bi-bar-chart-line"></i> Executivo</a>
@@ -32,9 +37,77 @@
     <div class="col-6 col-md-3"><div class="card shadow-sm text-center"><div class="card-body"><div class="fs-3 fw-bold">{{ summary.avg_5s }}</div><small class="text-muted">5S (média)</small></div></div></div>
 </div>
 
+<!-- OKR em foco: objetivos e progresso derivado do Kanban -->
+{% if objectives %}
+<div class="card shadow-sm mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-bullseye"></i> OKR em foco</span>
+        <span class="small text-muted">
+            {{ okr_summary.achieved }}/{{ okr_summary.total }} atingidos
+            · {{ okr_summary.late }} atrasados
+            · {{ okr_summary.linked_tasks }} tarefas vinculadas
+        </span>
+    </div>
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('work_dashboard') }}" class="row g-2 align-items-end mb-3">
+            <div class="col-md-8">
+                <label class="form-label small mb-1">Filtrar o Kanban por objetivo</label>
+                <select name="objective_id" class="form-select" onchange="this.form.submit()">
+                    <option value="">Todos os objetivos</option>
+                    {% for objective in objectives %}
+                    <option value="{{ objective.accomplishment_id }}" {% if selected_objective and selected_objective.accomplishment_id == objective.accomplishment_id %}selected{% endif %}>
+                        {{ objective.title }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-funnel"></i> Filtrar</button>
+                {% if selected_objective %}
+                <a href="{{ url_for('work_dashboard') }}" class="btn btn-outline-secondary">Limpar</a>
+                {% endif %}
+            </div>
+        </form>
+
+        <div class="row g-2">
+            {% for objective in objectives %}
+            {% set p = objective_progress.get(objective.accomplishment_id, {'percent': 0, 'health': 'on_track', 'active_task_count': 0, 'completed_task_count': 0}) %}
+            <div class="col-md-6 col-xl-4">
+                <a class="text-decoration-none text-reset" href="{{ url_for('work_dashboard') }}?objective_id={{ objective.accomplishment_id }}">
+                    <div class="border rounded p-2 h-100 {{ 'border-primary border-2' if selected_objective and selected_objective.accomplishment_id == objective.accomplishment_id else '' }}">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <span class="fw-semibold text-truncate" title="{{ objective.title }}">{{ objective.title }}</span>
+                            <span class="badge {{ 'bg-success' if p.health == 'achieved' else 'bg-danger' if p.health == 'late' else 'bg-primary' }}">{{ p.percent }}%</span>
+                        </div>
+                        <div class="progress mt-2 mb-1" style="height: 8px;">
+                            <div class="progress-bar {{ 'bg-success' if p.health == 'achieved' else 'bg-danger' if p.health == 'late' else 'bg-primary' }}" style="width: {{ p.percent }}%;"></div>
+                        </div>
+                        <div class="small text-muted text-truncate">
+                            {{ team_labels.get(objective.team_id, '—') }} · {{ p.completed_task_count }}/{{ p.active_task_count }} iniciativas
+                        </div>
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <!-- Kanban de gestão rápida -->
 <div class="card shadow-sm mb-4">
-    <div class="card-header"><i class="bi bi-kanban"></i> Kanban de Gestão</div>
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>
+            <i class="bi bi-kanban"></i>
+            Kanban de Gestão
+            {% if selected_objective %}
+            <span class="text-muted">· {{ selected_objective.title }}</span>
+            {% endif %}
+        </span>
+        {% if selected_objective %}
+        <a class="small" href="{{ url_for('work_dashboard') }}">Ver todos os cartões</a>
+        {% endif %}
+    </div>
     <div class="card-body p-2">
         <div class="kanban-board">
             {% for stage in board_stages %}
@@ -47,6 +120,11 @@
                     {% for task in tasks_by_stage.get(stage, []) %}
                     <div class="kanban-card" draggable="true" data-task-id="{{ task.task_id }}">
                         <div class="kanban-card-title">{{ task.title }}</div>
+                        {% if task.accomplishment_id %}
+                        <a class="badge text-bg-light border text-decoration-none mb-1" href="{{ url_for('work_dashboard') }}?objective_id={{ task.accomplishment_id }}" title="Filtrar pelo objetivo">
+                            <i class="bi bi-bullseye text-primary"></i> {{ objective_labels.get(task.accomplishment_id, 'Objetivo') }}
+                        </a>
+                        {% endif %}
                         {% if task.description %}<div class="kanban-card-desc">{{ task.description }}</div>{% endif %}
                         <div class="kanban-card-meta">
                             <i class="bi bi-diagram-3"></i> {{ team_labels.get(task.team_id, '—') }}
@@ -161,13 +239,15 @@
     <div class="card-body">
         <div class="row g-2">
             <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_tasks') }}"><i class="bi bi-check2-square"></i> Tarefas</a></div>
-            <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_accomplishments') }}"><i class="bi bi-trophy"></i> Metas</a></div>
+            <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_accomplishments') }}"><i class="bi bi-trophy"></i> Metas (OKR)</a></div>
             <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_ideas') }}"><i class="bi bi-lightbulb"></i> Ideias</a></div>
             <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_teams') }}"><i class="bi bi-diagram-3"></i> Equipes</a></div>
             <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_5s') }}"><i class="bi bi-clipboard-check"></i> 5S</a></div>
             <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_culture_wiki') }}"><i class="bi bi-journal-text"></i> Cultura</a></div>
-            <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_reports') }}"><i class="bi bi-file-earmark-bar-graph"></i> Relatórios</a></div>
-            <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_exec') }}"><i class="bi bi-bar-chart-line"></i> Executivo</a></div>
+            {% if current_user.role in ADMIN_ROLES %}
+                <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_reports') }}"><i class="bi bi-file-earmark-bar-graph"></i> Relatórios</a></div>
+                <div class="col-md-4"><a class="btn btn-outline-primary w-100" href="{{ url_for('work_exec') }}"><i class="bi bi-bar-chart-line"></i> Executivo</a></div>
+            {% endif %}
         </div>
     </div>
 </div>

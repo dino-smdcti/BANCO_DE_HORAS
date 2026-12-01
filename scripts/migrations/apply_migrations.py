@@ -79,6 +79,10 @@ BASE_MIGRATIONS = [
     "ALTER TABLE accomplishments ADD COLUMN IF NOT EXISTS target_date DATE;",
     "ALTER TABLE accomplishments ADD COLUMN IF NOT EXISTS points INTEGER NOT NULL DEFAULT 0;",
 
+    # OKR x Kanban: a task card may be a key result / initiative of an
+    # objective (accomplishment). Nullable so existing tasks stay valid.
+    "ALTER TABLE team_tasks ADD COLUMN IF NOT EXISTS accomplishment_id INTEGER REFERENCES accomplishments(id) ON DELETE SET NULL;",
+
     # Future absence/lateness justifications: add a kind (falta/atraso) and allow
     # stage/direction/proposed_time to be null for a full-day absence.
     "ALTER TABLE clock_requests ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'atraso';",

@@ -1,5 +1,6 @@
 from src.domain.model import Team
 from src.service_layer.audit import log_action
+from src.service_layer.okr_service import objective_progress
 from src.service_layer.permissions import managed_team_ids, ensure_admin_role
 from src.service_layer.unit_of_work import AbstractUnitOfWork
 
@@ -102,6 +103,8 @@ def team_rollups(uow: AbstractUnitOfWork, team_ids=None) -> dict:
                 for team in teams:
                         if not team:
                                 continue
+                        accomplishments = uow.users.list_accomplishments_by_team(team.team_id)
+                        tasks = uow.users.list_tasks_by_team(team.team_id)
                         result[team.team_id] = {
                                 "name": team.name,
                                 "secretariat": team.secretariat,
@@ -109,6 +112,10 @@ def team_rollups(uow: AbstractUnitOfWork, team_ids=None) -> dict:
                                 "members": uow.users.count_team_members(team.team_id),
                                 "open_tasks": uow.users.count_open_tasks_by_team(team.team_id),
                                 "open_ideas": uow.users.count_open_ideas_by_team(team.team_id),
-                                "accomplishments": uow.users.list_accomplishments_by_team(team.team_id),
+                                "accomplishments": accomplishments,
+                                "objective_progress": {
+                                        acc.accomplishment_id: objective_progress(acc, tasks)
+                                        for acc in accomplishments
+                                },
                         }
                 return result

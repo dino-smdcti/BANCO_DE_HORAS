@@ -63,13 +63,19 @@ class Team:
 
 @dataclass
 class TeamTask:
-        """An objective to achieve on a team, fulfilled through its checklist."""
+        """An objective to achieve on a team, fulfilled through its checklist.
+
+        A task can also be a key result / initiative of an OKR objective
+        (``Accomplishment``): the objective progress is derived from the linked
+        cards on the Kanban board.
+        """
         team_id: int
         title: str
         description: Optional[str] = None
         assignee_id: Optional[int] = None
         due_date: Optional[date] = None
         event_id: Optional[int] = None
+        accomplishment_id: Optional[int] = None
         status: str = "backlog"
         created_by: Optional[int] = None
         created_at: datetime = field(default_factory=datetime.now)

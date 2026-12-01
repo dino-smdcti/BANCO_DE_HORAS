@@ -1,13 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 {% set guide_items = [
-    'Cada tarefa é um objetivo a ser cumprido pelo time.',
-    'Complete os itens do checklist para cumprir o objetivo; ao fechar o último, a tarefa é concluída automaticamente.',
+    'Cada tarefa é um cartão do Kanban e pode ser um resultado-chave / iniciativa de um objetivo (meta).',
+    'Complete os itens do checklist para cumprir a tarefa; ao fechar o último, ela entra em aprovação automaticamente.',
     'Uma tarefa só pode ser marcada como concluída quando todos os itens do checklist estiverem feitos.',
-    'Vincule a tarefa a um evento marcado no calendário, se ela ajudar a entregar esse evento.',
+    'Vincule a tarefa a um objetivo (OKR) para que o progresso da meta reflita o andamento real.',
+    'Também é possível vincular a tarefa a um evento do calendário.',
 ] %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3 mb-0"><i class="bi bi-check2-square"></i> Tarefas</h1>
+    <div>
+        <h1 class="h3 mb-0"><i class="bi bi-check2-square"></i> Tarefas <span class="text-muted fs-6">· Kanban</span></h1>
+        <div class="small text-muted">Cartões que executam os objetivos do time.</div>
+    </div>
     {% if user_role in MANAGEMENT_ROLES %}
     <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTaskModal">
         <i class="bi bi-plus-lg"></i> Nova tarefa
@@ -15,6 +19,30 @@
     {% endif %}
 </div>
 {% include "_work_guide.html" %}
+
+{% if objectives %}
+<form method="GET" action="{{ url_for('work_tasks') }}" class="card card-body shadow-sm mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-8">
+            <label class="form-label small mb-1">Filtrar por objetivo (OKR)</label>
+            <select name="objective_id" class="form-select" onchange="this.form.submit()">
+                <option value="">Todos os objetivos</option>
+                {% for objective in objectives %}
+                <option value="{{ objective.accomplishment_id }}" {% if selected_objective and selected_objective.accomplishment_id == objective.accomplishment_id %}selected{% endif %}>
+                    {{ objective.title }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4 d-flex gap-2">
+            <button type="submit" class="btn btn-outline-primary w-100"><i class="bi bi-funnel"></i> Filtrar</button>
+            {% if selected_objective %}
+            <a href="{{ url_for('work_tasks') }}" class="btn btn-outline-secondary">Limpar</a>
+            {% endif %}
+        </div>
+    </div>
+</form>
+{% endif %}
 
 {% if user_role in MANAGEMENT_ROLES %}
 <div class="modal fade" id="createTaskModal" tabindex="-1">
@@ -34,6 +62,16 @@
                     <div class="mb-3">
                         <label class="form-label">Descrição</label>
                         <textarea name="description" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Objetivo (OKR) <small class="text-muted">(opcional)</small></label>
+                        <select name="accomplishment_id" class="form-select">
+                            <option value="">— sem objetivo vinculado —</option>
+                            {% for objective in objectives %}
+                            <option value="{{ objective.accomplishment_id }}">{{ objective.title }} · {{ team_labels.get(objective.team_id, '—') }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">O cartão passa a contar como resultado-chave / iniciativa desse objetivo.</div>
                     </div>
                     <div class="row">
                         <div class="col-6 mb-3">
@@ -109,9 +147,16 @@
                     · <i class="bi bi-calendar2-check"></i> {{ event_labels.get(task.event_id, '—') }}
                     {% endif %}
                 </div>
+                {% if task.accomplishment_id %}
+                <div class="mb-2">
+                    <a class="badge text-bg-light border text-decoration-none" href="{{ url_for('work_tasks') }}?objective_id={{ task.accomplishment_id }}" title="Filtrar pelo objetivo">
+                        <i class="bi bi-bullseye text-primary"></i> {{ objective_labels.get(task.accomplishment_id, 'Objetivo') }}
+                    </a>
+                </div>
+                {% endif %}
 
                 <div class="d-flex justify-content-between small text-muted mb-1">
-                    <span><i class="bi bi-bullseye"></i> Objetivo</span>
+                    <span><i class="bi bi-list-check"></i> Checklist</span>
                     <span>{{ task_progress.get(task.task_id, (0,0))[0] }}/{{ task_progress.get(task.task_id, (0,0))[1] }}</span>
                 </div>
                 {% set done, total = task_progress.get(task.task_id, (0, 0)) %}
@@ -198,6 +243,15 @@
                                     <div class="mb-3">
                                         <label class="form-label">Descrição</label>
                                         <textarea name="description" class="form-control" rows="2">{{ task.description or '' }}</textarea>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">Objetivo (OKR) <small class="text-muted">(opcional)</small></label>
+                                        <select name="accomplishment_id" class="form-select">
+                                            <option value="">— sem objetivo vinculado —</option>
+                                            {% for objective in objectives %}
+                                            <option value="{{ objective.accomplishment_id }}" {% if task.accomplishment_id == objective.accomplishment_id %}selected{% endif %}>{{ objective.title }} · {{ team_labels.get(objective.team_id, '—') }}</option>
+                                            {% endfor %}
+                                        </select>
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label">Responsável</label>

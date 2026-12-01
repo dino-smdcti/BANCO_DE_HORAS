@@ -8,6 +8,7 @@ ADMIN/GESTOR see everything.
 """
 from datetime import date
 
+from src.service_layer.okr_service import objective_progress
 from src.service_layer.permissions import scoped_team_ids
 from src.service_layer.unit_of_work import AbstractUnitOfWork
 
@@ -67,14 +68,20 @@ def _in_period(value, period_start, period_end):
 def _tasks(uow, teams, ps, pe):
         rows = []
         for team in teams:
+                objectives = {
+                        objective.accomplishment_id: objective
+                        for objective in uow.users.list_accomplishments_by_team(team.team_id)
+                }
                 for task in uow.users.list_tasks_by_team(team.team_id):
                         if _in_period(task.created_at.date() if task.created_at else None, ps, pe):
+                                objective = objectives.get(task.accomplishment_id)
                                 rows.append({
                                         "team_id": team.team_id,
                                         "title": task.title,
                                         "status": task.status,
                                         "assignee_id": task.assignee_id,
                                         "due_date": task.due_date,
+                                        "objective_title": objective.title if objective else None,
                                 })
         return rows
 
@@ -82,6 +89,7 @@ def _tasks(uow, teams, ps, pe):
 def _accomplishments(uow, teams, ps, pe):
         rows = []
         for team in teams:
+                tasks = uow.users.list_tasks_by_team(team.team_id)
                 for acc in uow.users.list_accomplishments_by_team(team.team_id):
                         anchor = acc.start_date or acc.end_date or (acc.created_at.date() if acc.created_at else None)
                         if _in_period(anchor, ps, pe):
@@ -91,6 +99,7 @@ def _accomplishments(uow, teams, ps, pe):
                                         "start_date": acc.start_date,
                                         "end_date": acc.end_date,
                                         "achieved_by_user_id": acc.achieved_by_user_id,
+                                        "progress": objective_progress(acc, tasks)["percent"],
                                 })
         return rows
 

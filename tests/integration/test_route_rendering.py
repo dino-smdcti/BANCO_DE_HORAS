@@ -718,9 +718,37 @@ class TestWorkTasks:
         _login(client, emp_id)
         r = client.get("/work/tasks")
         assert r.status_code == 200
-        assert "Objetivo".encode("utf-8") in r.data
+        assert "Checklist".encode("utf-8") in r.data
         assert "0/1".encode("utf-8") in r.data
         assert "progress-bar".encode("utf-8") in r.data
+
+    def test_tasks_page_links_card_to_objective(self, client, uow):
+        emp_id = _create_user(uow, "emp_taskokr@test.com", role="employee")
+        with uow:
+            team_id = uow.users.get_user_by_id(emp_id).team_id
+            from src.service_layer.user_service import register_user
+            register_user(uow, "boss_taskokr@test.com", "pass", "gestor")
+            boss = uow.users.get_user_by_email("boss_taskokr@test.com")
+            boss.team_id = team_id
+            uow.commit()
+            boss_id = boss.user_id
+        with uow:
+            from src.service_layer.accomplishment_service import create_accomplishment
+            from src.service_layer.task_service import create_task
+            objective = create_accomplishment(
+                uow, boss_id, team_id=team_id, title="Reduzir retrabalho",
+                start_date=date(2026, 1, 1),
+            )
+            objective_id = objective.accomplishment_id
+            create_task(
+                uow, boss_id, team_id=team_id, title="Mapear causas",
+                accomplishment_id=objective_id,
+            )
+        _login(client, emp_id)
+        html = client.get("/work/tasks").data.decode("utf-8")
+        assert "Reduzir retrabalho" in html
+        assert f"?objective_id={objective_id}" in html
+        assert "Filtrar por objetivo (OKR)" in html
 
 
 # ===================================================================
@@ -764,6 +792,39 @@ class TestWorkAccomplishments:
             data={"team_id": "1", "title": "X", "start_date": "2026-01-01"},
         )
         assert r.status_code == 302
+
+    def test_accomplishments_page_shows_okr_progress_from_kanban(self, client, uow):
+        emp_id = _create_user(uow, "emp_waokr@test.com", role="employee")
+        with uow:
+            team_id = uow.users.get_user_by_id(emp_id).team_id
+            from src.service_layer.user_service import register_user
+            register_user(uow, "boss_waokr@test.com", "pass", "gestor")
+            boss = uow.users.get_user_by_email("boss_waokr@test.com")
+            boss.team_id = team_id
+            uow.commit()
+            boss_id = boss.user_id
+        with uow:
+            from src.service_layer.accomplishment_service import create_accomplishment
+            from src.service_layer.task_service import create_task, add_checklist_item
+            objective = create_accomplishment(
+                uow, boss_id, team_id=team_id, title="Objetivo com KR",
+                start_date=date(2026, 1, 1),
+            )
+            objective_id = objective.accomplishment_id
+            task_id = create_task(
+                uow, boss_id, team_id=team_id, title="Iniciativa mensurável",
+                accomplishment_id=objective_id,
+            ).task_id
+            item = add_checklist_item(uow, boss_id, task_id, "Etapa única").checklist_item_id
+            from src.service_layer.task_service import toggle_checklist_item
+            toggle_checklist_item(uow, boss_id, task_id, item, True)
+        _login(client, emp_id)
+        html = client.get("/work/accomplishments").data.decode("utf-8")
+        assert "Progresso OKR" in html
+        assert "Iniciativa mensurável" in html
+        assert "Ver no Kanban" in html
+        assert f"?objective_id={objective_id}" in html
+        assert "1/1 iniciativas concluídas" in html
 
 
 # ===================================================================
@@ -1048,6 +1109,14 @@ class TestWorkforceMode:
         html = r.data.decode("utf-8")
         assert "Tarefas" in html
         assert "Executivo" not in html
+        assert 'title="Metas"' in html
+        assert 'title="5S"' in html
+        assert 'title="Equipes"' in html
+        assert 'title="Wiki"' in html
+        assert 'title="Likes"' in html
+        assert 'title="Eventos"' in html
+        assert 'title="Executivo"' not in html
+        assert 'title="Relatórios"' not in html
         assert ">Voltar ao Ponto<" in html
         assert 'id="appModeSwitch"' in html
         assert "app-mode-switch-track" in html
@@ -1069,6 +1138,31 @@ class TestWorkforceMode:
         assert "Executivo" in html
         assert "Relatórios" in html
         assert ">Gestão<" in html
+        assert 'title="Executivo"' in html
+        assert 'title="Relatórios"' in html
+        assert 'title="Wiki"' in html
+
+    def test_clock_page_shows_secretary_shortcuts_for_admin(self, client, uow):
+        # Secretaries get a "Secretaria" menu on the clock side so they do not
+        # have to type /work/exec or /work/reports manually.
+        uid = _create_user(uow, "adm_modeg@test.com", role="admin", complete_profile=True)
+        _login(client, uid)
+        r = client.get("/")
+        assert r.status_code == 200
+        html = r.data.decode("utf-8")
+        assert ">Secretaria<" in html
+        assert 'href="/work/exec"' in html
+        assert 'href="/work/reports"' in html
+        assert 'title="Executivo"' in html
+        assert 'title="Relatórios"' in html
+
+    def test_clock_page_hides_secretary_shortcuts_for_employee(self, client, uow):
+        uid = _create_user(uow, "emp_modeh@test.com", role="employee", complete_profile=True, with_schedule=True)
+        _login(client, uid)
+        html = client.get("/").data.decode("utf-8")
+        assert ">Secretaria<" not in html
+        assert 'title="Executivo"' not in html
+        assert 'title="Relatórios"' not in html
 
     def test_clock_page_nav_is_isolated(self, client, uow):
         # The clock dashboard renders the clock nav + the Workforce switch entry
@@ -1135,6 +1229,38 @@ class TestWorkDashboard:
         r = client.get("/work")
         assert r.status_code == 200
         assert "Nenhum time em seu escopo".encode("utf-8") in r.data
+
+    def test_dashboard_kanban_filters_by_objective(self, client, uow):
+        emp_id = _create_user(uow, "emp_dashokr@test.com", role="employee")
+        with uow:
+            team_id = uow.users.get_user_by_id(emp_id).team_id
+            from src.service_layer.user_service import register_user
+            register_user(uow, "boss_dashokr@test.com", "pass", "gestor")
+            boss = uow.users.get_user_by_email("boss_dashokr@test.com")
+            boss.team_id = team_id
+            uow.commit()
+            boss_id = boss.user_id
+        with uow:
+            from src.service_layer.accomplishment_service import create_accomplishment
+            from src.service_layer.task_service import create_task
+            objective = create_accomplishment(
+                uow, boss_id, team_id=team_id, title="Objetivo filtrado",
+                start_date=date(2026, 1, 1),
+            )
+            objective_id = objective.accomplishment_id
+            linked_id = create_task(
+                uow, boss_id, team_id=team_id, title="Cartão do objetivo",
+                accomplishment_id=objective_id,
+            ).task_id
+            other_id = create_task(
+                uow, boss_id, team_id=team_id, title="Cartão solto",
+            ).task_id
+        _login(client, emp_id)
+        html = client.get(f"/work?objective_id={objective_id}").data.decode("utf-8")
+        assert "OKR em foco" in html
+        assert f'data-task-id="{linked_id}"' in html
+        assert f'data-task-id="{other_id}"' not in html
+        assert "Objetivo filtrado" in html
 
 
 class TestWorkReports:

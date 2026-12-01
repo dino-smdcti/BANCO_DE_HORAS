@@ -140,9 +140,11 @@ class AbstractRepository(ABC):
                 assignee_id: Optional[int] = None,
                 due_date=None,
                 event_id: Optional[int] = None,
+                accomplishment_id: Optional[int] = None,
                 clear_assignee: bool = False,
                 clear_due_date: bool = False,
                 clear_event: bool = False,
+                clear_accomplishment: bool = False,
                 status: Optional[str] = None,
         ):
                 pass
@@ -531,9 +533,11 @@ class SqlAlchemyRepository(AbstractRepository):
                 assignee_id: Optional[int] = None,
                 due_date=None,
                 event_id: Optional[int] = None,
+                accomplishment_id: Optional[int] = None,
                 clear_assignee: bool = False,
                 clear_due_date: bool = False,
                 clear_event: bool = False,
+                clear_accomplishment: bool = False,
                 status: Optional[str] = None,
         ):
                 values = {}
@@ -553,6 +557,10 @@ class SqlAlchemyRepository(AbstractRepository):
                         values["event_id"] = None
                 elif event_id is not None:
                         values["event_id"] = event_id
+                if clear_accomplishment:
+                        values["accomplishment_id"] = None
+                elif accomplishment_id is not None:
+                        values["accomplishment_id"] = accomplishment_id
                 if status is not None:
                         values["status"] = status
                 if values:

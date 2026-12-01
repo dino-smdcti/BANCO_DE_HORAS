@@ -47,6 +47,19 @@ def _resolve_event(uow: AbstractUnitOfWork, actor_id: int, team_id: int, event_i
         return int(event_id)
 
 
+def _resolve_accomplishment(uow: AbstractUnitOfWork, actor_id: int, team_id: int, accomplishment_id):
+        """Validate an optional OKR objective linked to a task card."""
+        if not accomplishment_id:
+                return None
+        objective = uow.users.get_accomplishment_by_id(int(accomplishment_id))
+        if not objective:
+                raise ValueError("Objetivo (OKR) vinculado não encontrado.")
+        _ensure_manager_scope(uow, actor_id, team_id)
+        if objective.team_id != int(team_id):
+                raise ValueError("O objetivo deve ser do mesmo time da tarefa.")
+        return int(accomplishment_id)
+
+
 def _incomplete_items(task: TeamTask) -> int:
         """Number of not-done checklist items; 0 for a task with no checklist."""
         items = task.checklist_items or []
@@ -63,6 +76,7 @@ def create_task(
         assignee_id: int = None,
         due_date=None,
         event_id: int = None,
+        accomplishment_id: int = None,
 ) -> TeamTask:
         with uow:
                 managed = _ensure_manager_scope(uow, actor_id, team_id)
@@ -77,6 +91,7 @@ def create_task(
                         if int(team_id) not in scoped and assignee.team_id != int(team_id):
                                 raise PermissionError("Responsável fora do escopo do time.")
                 event_id = _resolve_event(uow, actor_id, team_id, event_id)
+                accomplishment_id = _resolve_accomplishment(uow, actor_id, team_id, accomplishment_id)
                 task = TeamTask(
                         team_id=int(team_id),
                         title=title,
@@ -84,6 +99,7 @@ def create_task(
                         assignee_id=int(assignee_id) if assignee_id else None,
                         due_date=due_date,
                         event_id=event_id,
+                        accomplishment_id=accomplishment_id,
                         created_by=actor_id,
                 )
                 uow.users.add_task(task)
@@ -169,9 +185,11 @@ def edit_task(
         assignee_id: int = None,
         due_date=None,
         event_id: int = None,
+        accomplishment_id: int = None,
         clear_assignee: bool = False,
         clear_due_date: bool = False,
         clear_event: bool = False,
+        clear_accomplishment: bool = False,
 ):
         with uow:
                 task = uow.users.get_task_by_id(task_id)
@@ -184,6 +202,11 @@ def edit_task(
                 resolved_event = None if clear_event else event_id
                 if resolved_event:
                         resolved_event = _resolve_event(uow, actor_id, task.team_id, resolved_event)
+                resolved_accomplishment = None if clear_accomplishment else accomplishment_id
+                if resolved_accomplishment:
+                        resolved_accomplishment = _resolve_accomplishment(
+                                uow, actor_id, task.team_id, resolved_accomplishment
+                        )
                 uow.users.update_task(
                         task_id,
                         title=resolved_title,
@@ -191,9 +214,11 @@ def edit_task(
                         assignee_id=int(assignee_id) if assignee_id else None,
                         due_date=due_date,
                         event_id=resolved_event,
+                        accomplishment_id=resolved_accomplishment,
                         clear_assignee=clear_assignee,
                         clear_due_date=clear_due_date,
                         clear_event=clear_event,
+                        clear_accomplishment=clear_accomplishment,
                 )
                 uow.commit()
                 log_action(uow, actor_id, "UPDATE_TASK", target_id=task_id, details=f"Task {task_id} editada")
