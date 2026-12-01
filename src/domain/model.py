@@ -409,14 +409,21 @@ class CorrectionRequest:
 @dataclass
 class ClockRequest:
         """A pre-approval request: the employee asks their superior in advance to
-        accept a late arrival / early departure on a given day, so that when the
-        clock happens the anomaly is auto-excused instead of being flagged."""
+        accept a late arrival / early departure, or to justify a full-day absence,
+        on a given day, so that when the clock happens the anomaly is auto-excused
+        instead of being flagged.
+
+        ``kind`` is either ``atraso`` (a late arrival / early departure, requiring
+        ``stage``, ``direction`` and ``proposed_time``) or ``falta`` (a full-day
+        absence, where only ``reason`` is required).
+        """
         user_id: int
         superior_id: int
         entry_date: date
-        stage: str
-        direction: str
-        proposed_time: time
+        kind: str = "atraso"
+        stage: Optional[str] = None
+        direction: Optional[str] = None
+        proposed_time: Optional[time] = None
         reason: Optional[str] = None
         status: str = "pending"
         reviewer_notes: Optional[str] = None

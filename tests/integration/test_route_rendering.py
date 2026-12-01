@@ -164,6 +164,19 @@ class TestEmployeeRoutes:
                 print(f"current_user id: {sess.get('_user_id')}")
         assert r.status_code == 200
 
+    def test_dashboard_renders_future_justification_calendar(self, client, uow):
+        uid = _create_user(uow, "emp_cal@test.com", complete_profile=True, with_schedule=True)
+        _login(client, uid)
+        body = client.get("/dashboard").data.decode("utf-8")
+        assert "Justificativas de Falta/Atraso" in body
+        assert "calendar-table" in body
+
+    def test_dashboard_calendar_month_navigation(self, client, uow):
+        uid = _create_user(uow, "emp_cal_month@test.com", complete_profile=True, with_schedule=True)
+        _login(client, uid)
+        body = client.get("/dashboard?month=2026-07").data.decode("utf-8")
+        assert "Julho 2026" in body
+
     def test_dashboard_redirects_to_complete_profile(self, client, uow):
         uid = _create_user(uow, "emp_noprofile@test.com")
         _login(client, uid)

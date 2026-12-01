@@ -518,3 +518,25 @@ html, body {
     height: 260px;
 }
 
+/* Employee dashboard calendar (future absence/lateness justifications) */
+.calendar-table {
+    table-layout: fixed;
+}
+.calendar-table th,
+.calendar-table td {
+    width: 14.28%;
+}
+.calendar-day {
+    height: 48px;
+    vertical-align: middle;
+}
+.calendar-future:hover {
+    background-color: var(--hover-bg);
+}
+.calendar-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+

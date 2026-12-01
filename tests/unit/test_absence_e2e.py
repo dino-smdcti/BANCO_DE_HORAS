@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 
 from src.adapters.orm import metadata, start_mappers
 import src.service_layer.absence_processor as ap
-from src.domain.model import DailyPonto, Holiday, PontoStatus, UserProfile, Vacation
+from src.domain.model import ClockRequest, DailyPonto, Holiday, PontoStatus, UserProfile, Vacation
 from src.service_layer import services
 from src.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from src.service_layer.user_service import register_user
@@ -126,3 +126,18 @@ def test_completed_entry_is_untouched():
         ponto = entries[date(2026, 5, 11)]
         assert ponto.status is PontoStatus.ON_TIME
         assert ponto.is_complete is True
+
+
+def test_approved_falta_justification_skips_missing_entry():
+    uow = _session_uow()
+    uid = _register(uow, "abs_falta@test.com")
+    _schedule(uow, uid)
+    with uow:
+        uow.session.add(ClockRequest(
+            user_id=uid, superior_id=uid, entry_date=date(2026, 5, 11),
+            kind="falta", reason="Viagem", status="approved"))
+        uow.commit()
+    _run_processor(uow, date(2026, 5, 12))
+    with uow:
+        entries = _entries_by_date(uow, uid)
+        assert date(2026, 5, 11) not in entries

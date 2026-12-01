@@ -1,12 +1,14 @@
 import sys
 from datetime import date, datetime, timedelta
 from sqlalchemy import select
-from src.domain.model import PontoStatus, DailyPonto, AbsenceState
+from src.domain.model import ClockRequest, PontoStatus, DailyPonto, AbsenceState
 from src.service_layer.holiday_service import mandatory_holidays
 from src.service_layer.facultativo_service import facultativo_records
 from src.config import (
         ABSENCE_DEFAULT_LAST_CHECK_DATE,
         BLANK_SCHEDULE_MISSING_REASON,
+        CLOCK_REQUEST_KIND_FALTA,
+        CORRECTION_STATUS_APPROVED,
         DEFAULT_ANALYSIS_START_DATE,
         EMPTY_ENTRY_MISSING_REASON,
         MISSING_LOCATION_AUTOMATIC,
@@ -67,16 +69,29 @@ def _check_all_employees(uow, dates_to_check):
         employees = uow.users.list_employees()
         holiday_dates = mandatory_holidays(uow)
         facultativos = facultativo_records(uow)
+        excused_days = _approved_falta_days(uow, dates_to_check)
         print(f"INFO: Processing daily absences for {len(employees)} employees.")
         for user in employees:
-                _check_user(uow, user, dates_to_check, holiday_dates, facultativos)
+                _check_user(uow, user, dates_to_check, holiday_dates, facultativos, excused_days)
 
 
-def _check_user(uow, user, dates_to_check, holiday_dates, facultativos):
+def _approved_falta_days(uow, dates_to_check):
+        """(user_id, date) pairs pre-justified and approved as a full-day absence."""
+        rows = uow.session.execute(
+                select(ClockRequest.user_id, ClockRequest.entry_date).where(
+                        ClockRequest.kind == CLOCK_REQUEST_KIND_FALTA,
+                        ClockRequest.status == CORRECTION_STATUS_APPROVED,
+                        ClockRequest.entry_date.in_(dates_to_check),
+                )
+        ).all()
+        return {(row[0], row[1]) for row in rows}
+
+
+def _check_user(uow, user, dates_to_check, holiday_dates, facultativos, excused_days):
         user_entries = {p.entry_date: p for p in user.time_entries}
         analysis_start = _analysis_start(user)
         for check_date in dates_to_check:
-                _process_user_date(uow, user, user_entries, check_date, analysis_start, holiday_dates, facultativos)
+                _process_user_date(uow, user, user_entries, check_date, analysis_start, holiday_dates, facultativos, excused_days)
 
 
 def _dates_to_check(today):
@@ -94,8 +109,10 @@ def _analysis_start(user):
         return user.profile.start_analysis_date if user.profile else DEFAULT_ANALYSIS_START_DATE
 
 
-def _process_user_date(uow, user, user_entries, check_date, analysis_start, holiday_dates, facultativos):
+def _process_user_date(uow, user, user_entries, check_date, analysis_start, holiday_dates, facultativos, excused_days):
         if check_date < analysis_start:
+                return
+        if (user.user_id, check_date) in excused_days:
                 return
         if user.is_on_vacation(check_date):
                 return

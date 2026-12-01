@@ -210,7 +210,7 @@ def review_clock_request_route(request_id):
         uow = new_uow()
         try:
                 services.review_clock_request(uow, int(current_user.id), request_id, approved, reviewer_notes)
-                flash("Solicitação de ajuste processada.", "success")
+                flash("Justificativa processada.", "success")
         except (ValueError, PermissionError) as error:
                 flash(str(error), "danger")
         return redirect(url_for("clock_requests_panel"))
@@ -222,6 +222,7 @@ def _clock_request_row(uow, request):
                 "id": request.request_id,
                 "requester": (requester.profile.full_name or requester.email) if requester else "-",
                 "entry_date": request.entry_date,
+                "kind": request.kind,
                 "stage": request.stage,
                 "direction": request.direction,
                 "proposed_time": request.proposed_time,

@@ -2,7 +2,7 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4">
-    <h2 class="mb-0"><i class="bi bi-clock-history"></i> Solicitações de Ajuste de Ponto</h2>
+    <h2 class="mb-0"><i class="bi bi-chat-left-text"></i> Justificativas de Falta/Atraso</h2>
     <a href="{{ url_for('management_panel') }}" class="btn btn-outline-dark">Voltar ao Painel</a>
 </div>
 
@@ -13,9 +13,8 @@
                 <tr>
                     <th>Funcionário</th>
                     <th>Data</th>
-                    <th>Estágio</th>
-                    <th>Direção</th>
-                    <th>Horário proposto</th>
+                    <th>Tipo</th>
+                    <th>Detalhe</th>
                     <th>Motivo</th>
                     <th>Status</th>
                     <th class="text-end">Ações</th>
@@ -27,14 +26,24 @@
                     <td>{{ r.requester }}</td>
                     <td>{{ r.entry_date.strftime('%d/%m/%Y') }}</td>
                     <td>
-                        {% if r.stage == 'arrival' %}Chegada
-                        {% elif r.stage == 'lunch_start' %}Saída Almoço
-                        {% elif r.stage == 'lunch_end' %}Retorno Almoço
-                        {% elif r.stage == 'departure' %}Fim Jornada
-                        {% else %}{{ r.stage }}{% endif %}
+                        {% if r.kind == 'falta' %}
+                            <span class="badge bg-danger">Falta</span>
+                        {% else %}
+                            <span class="badge bg-info text-dark">Atraso</span>
+                        {% endif %}
                     </td>
-                    <td>{{ 'Mais tarde' if r.direction == 'later' else 'Mais cedo' }}</td>
-                    <td>{{ r.proposed_time.strftime('%H:%M') }}</td>
+                    <td>
+                        {% if r.kind == 'falta' %}
+                            Dia inteiro
+                        {% else %}
+                            {% if r.stage == 'arrival' %}Chegada mais tarde
+                            {% elif r.stage == 'departure' %}Saída mais cedo
+                            {% elif r.stage == 'lunch_start' %}Saída Almoço
+                            {% elif r.stage == 'lunch_end' %}Retorno Almoço
+                            {% else %}{{ r.stage }}{% endif %}
+                            {% if r.proposed_time %} · {{ r.proposed_time.strftime('%H:%M') }}{% endif %}
+                        {% endif %}
+                    </td>
                     <td>{{ r.reason or '—' }}</td>
                     <td>
                         {% if r.status == 'pending' %}
@@ -84,7 +93,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="8" class="text-center py-4 text-muted">Nenhuma solicitação de ajuste encontrada.</td>
+                    <td colspan="7" class="text-center py-4 text-muted">Nenhuma justificativa de falta/atraso encontrada.</td>
                 </tr>
                 {% endfor %}
             </tbody>

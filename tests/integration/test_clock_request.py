@@ -118,3 +118,49 @@ def test_approved_request_auto_excuses_late_arrival(uow):
         assert ponto.arrival_late_approved
         assert not ponto.arrival_late
         assert ponto.status != PontoStatus.LATE
+
+
+def test_employee_creates_falta_justification(client, uow):
+    mgr = _create_user(uow, "mgr_cr4@test.com", role="manager")
+    team_id = _make_team_with_lead(uow, mgr)
+    emp = _create_user(uow, "emp_cr4@test.com", team_id=team_id)
+
+    _login(client, emp)
+    r = client.post("/clock-request", data={
+        "entry_date": "2026-06-01", "kind": "falta", "reason": "Viagem particular",
+    }, follow_redirects=False)
+    assert r.status_code == 302
+
+    with uow:
+        request = uow.session.execute(select(ClockRequest)).scalars().first()
+        assert request is not None
+        assert request.kind == "falta"
+        assert request.stage is None
+        assert request.direction is None
+        assert request.proposed_time is None
+        assert request.reason == "Viagem particular"
+
+
+def test_approved_falta_justification_excuses_flagged_day(client, uow):
+    mgr = _create_user(uow, "mgr_cr5@test.com", role="manager")
+    team_id = _make_team_with_lead(uow, mgr)
+    emp = _create_user(uow, "emp_cr5@test.com", team_id=team_id)
+    services.create_clock_request(uow, emp, date(2026, 6, 2), reason="Consulta", kind="falta")
+
+    with uow:
+        request_id = uow.session.execute(select(ClockRequest)).scalars().first().request_id
+        user = uow.users.get_user_by_id(emp)
+        user.time_entries.append(DailyPonto(
+            user_id=emp, entry_date=date(2026, 6, 2), status=PontoStatus.MISSING,
+            notes="Ausência sem registro de ponto."))
+        uow.commit()
+
+    _login(client, mgr)
+    r = client.post(f"/clock-request/{request_id}/review", data={"action": "approve"}, follow_redirects=False)
+    assert r.status_code == 302
+
+    with uow:
+        user = uow.users.get_user_by_id(emp)
+        ponto = next(p for p in user.time_entries if p.entry_date == date(2026, 6, 2))
+        assert ponto.status is PontoStatus.JUSTIFIED
+        assert ponto.justification == "Consulta"

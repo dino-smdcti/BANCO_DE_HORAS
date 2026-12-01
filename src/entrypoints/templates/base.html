@@ -121,7 +121,7 @@
                                     <i class="bi bi-people"></i> <span>Gestão</span>
                                 </a>
                                 <a class="nav-link text-white d-flex align-items-center gap-1" href="{{ url_for('clock_requests_panel') }}">
-                                    <i class="bi bi-clock-history"></i> <span>Solicitações</span>
+                                    <i class="bi bi-chat-left-text"></i> <span>Justificativas de falta</span>
                                 </a>
                             {% endif %}
                             {% if current_user.role in ADMIN_ROLES %}
@@ -161,7 +161,7 @@
                 <a href="{{ url_for('dashboard') }}" title="Ponto"><i class="bi bi-calendar-check"></i></a>
                 {% if current_user.role in MANAGEMENT_ROLES %}
                     <a href="{{ url_for('management_panel') }}" title="Gestão"><i class="bi bi-people"></i></a>
-                    <a href="{{ url_for('clock_requests_panel') }}" title="Solicitações"><i class="bi bi-clock-history"></i></a>
+                    <a href="{{ url_for('clock_requests_panel') }}" title="Justificativas de falta"><i class="bi bi-chat-left-text"></i></a>
                 {% endif %}
                 {% if current_user.role in ADMIN_ROLES %}
                     <a href="{{ url_for('audit_logs') }}" title="Auditoria"><i class="bi bi-shield-lock"></i></a>

@@ -1,3 +1,5 @@
+import calendar as _calendar
+from collections import defaultdict
 from datetime import date, datetime
 
 from flask import flash, redirect, render_template, request, send_file, url_for
@@ -6,7 +8,7 @@ from flask_login import current_user, login_required
 from src.entrypoints.forms import ProfileForm
 from src.entrypoints.web_helpers import INVALID_DATE, flash_redirect, get_maps_url, is_management_role, new_uow, parse_date, parse_date_arg, parse_time_arg
 from src.service_layer import services
-from src.config import ADMIN_ROLES, MINUTES_PER_HOUR, RECENT_ENTRIES_DEFAULT_COUNT, ROLE_EMPLOYEE, TIME_FORMAT
+from src.config import ADMIN_ROLES, CLOCK_REQUEST_KIND_ATRASO, MINUTES_PER_HOUR, RECENT_ENTRIES_DEFAULT_COUNT, ROLE_EMPLOYEE, TIME_FORMAT
 
 
 def register_routes(app):
@@ -38,7 +40,8 @@ def dashboard():
                         flash("Usuário não encontrado", "danger")
                         return redirect(url_for("logout"))
                 uow.session.refresh(user)
-                return _render_dashboard(user, start_date_str, end_date_str)
+                clock_requests = services.list_clock_requests_for_user(uow, current_user.id)
+                return _render_dashboard(user, start_date_str, end_date_str, clock_requests)
 
 
 @login_required
@@ -97,15 +100,20 @@ def submit_justification():
 def clock_request():
         try:
                 entry_date = parse_date_arg(request.form.get("entry_date"))
+                kind = request.form.get("kind") or CLOCK_REQUEST_KIND_ATRASO
                 stage = request.form.get("stage")
                 direction = request.form.get("direction")
-                proposed_time = parse_time_arg(request.form.get("proposed_time"))
+                proposed_time = parse_time_arg(request.form.get("proposed_time")) if kind == CLOCK_REQUEST_KIND_ATRASO else None
                 reason = request.form.get("reason") or None
                 uow = new_uow()
-                services.create_clock_request(uow, current_user.id, entry_date, stage, direction, proposed_time, reason)
-                flash("Solicitação de ajuste enviada ao seu superior.", "success")
+                services.create_clock_request(
+                        uow, current_user.id, entry_date,
+                        stage=stage, direction=direction, proposed_time=proposed_time,
+                        reason=reason, kind=kind,
+                )
+                flash("Justificativa enviada ao seu superior para aprovação.", "success")
         except Exception as error:
-                return flash_redirect("dashboard", f"Erro ao enviar solicitação: {str(error)}")
+                return flash_redirect("dashboard", f"Erro ao enviar justificativa: {str(error)}")
         return redirect(url_for("dashboard"))
 
 
@@ -157,12 +165,14 @@ def download_report(user_id):
         return _send_report(user_id, start_date, end_date)
 
 
-def _render_dashboard(user, start_date_str, end_date_str):
+def _render_dashboard(user, start_date_str, end_date_str, clock_requests):
         start_date = parse_date(start_date_str)
         end_date = parse_date(end_date_str)
         today_date = date.today()
         ponto_hoje = _entry_for(user, today_date)
         expected_daily = _expected_daily(user.work_schedule)
+        calendar_year, calendar_month = _calendar_month(request.args.get("month"))
+        calendar_grid, prev_month, next_month, month_label = _build_calendar(clock_requests, calendar_year, calendar_month)
         return render_template(
                 "employee_dashboard.html",
                 recent_entries=_recent_entries(user, start_date, end_date),
@@ -177,7 +187,61 @@ def _render_dashboard(user, start_date_str, end_date_str):
                 worked_hoje=ponto_hoje.worked_minutes if ponto_hoje else 0,
                 ponto_hoje=ponto_hoje,
                 last_clock_time=_last_clock_time(ponto_hoje),
+                calendar_grid=calendar_grid,
+                calendar_year=calendar_year,
+                calendar_month=calendar_month,
+                prev_month=prev_month,
+                next_month=next_month,
+                month_label=month_label,
         )
+
+
+_MONTH_NAMES = [
+        "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+        "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+]
+
+
+def _calendar_month(raw):
+        """Parse ``?month=YYYY-MM``; fall back to the current month."""
+        if raw:
+                try:
+                        year, month = raw.split("-")
+                        year, month = int(year), int(month)
+                        if 1 <= month <= 12:
+                                return year, month
+                except (ValueError, TypeError):
+                        pass
+        today = date.today()
+        return today.year, today.month
+
+
+def _shift_month(year, month, delta):
+        index = year * 12 + (month - 1) + delta
+        return index // 12, index % 12 + 1
+
+
+def _build_calendar(requests, year, month):
+        """Build a Sunday-first month grid with per-day request statuses."""
+        statuses_by_date = defaultdict(list)
+        for req in requests:
+                statuses_by_date[req.entry_date].append(req.status)
+        cal = _calendar.Calendar(firstweekday=6)  # Sunday first (Brazilian convention)
+        grid = []
+        for week in cal.monthdatescalendar(year, month):
+                row = []
+                for day in week:
+                        row.append({
+                                "day": day,
+                                "in_month": day.month == month,
+                                "statuses": statuses_by_date.get(day, []),
+                                "is_future": day >= date.today(),
+                        })
+                grid.append(row)
+        prev_y, prev_m = _shift_month(year, month, -1)
+        next_y, next_m = _shift_month(year, month, +1)
+        label = f"{_MONTH_NAMES[month - 1]} {year}"
+        return grid, f"{prev_y:04d}-{prev_m:02d}", f"{next_y:04d}-{next_m:02d}", label
 
 
 def _choose_journey(uow):

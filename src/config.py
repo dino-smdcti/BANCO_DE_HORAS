@@ -338,6 +338,10 @@ CORRECTION_STATUS_PENDING = "pending"
 CORRECTION_STATUS_APPROVED = "approved"
 CORRECTION_STATUS_REJECTED = "rejected"
 
+# Future absence/lateness justification kinds (calendar on the homepage).
+CLOCK_REQUEST_KIND_FALTA = "falta"
+CLOCK_REQUEST_KIND_ATRASO = "atraso"
+
 # Workforce task statuses — these double as the kanban board stages.
 TASK_STATUS_BACKLOG = "backlog"
 TASK_STATUS_FOCUS_WEEK = "focus_week"

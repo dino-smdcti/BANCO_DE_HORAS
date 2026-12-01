@@ -197,6 +197,55 @@
                 </div>
             </div>
             </div>
+        <!-- Calendário de justificativas futuras -->
+        <div class="card shadow mb-4">
+            <div class="card-header text-white d-flex justify-content-between align-items-center" style="background-color: var(--accent) !important;">
+                <span><i class="bi bi-calendar3"></i> Justificativas de Falta/Atraso</span>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('dashboard', month=prev_month) }}"><i class="bi bi-chevron-left"></i></a>
+                    <span class="fw-bold">{{ month_label }}</span>
+                    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('dashboard', month=next_month) }}"><i class="bi bi-chevron-right"></i></a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered calendar-table align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-center">Dom</th>
+                                <th class="text-center">Seg</th>
+                                <th class="text-center">Ter</th>
+                                <th class="text-center">Qua</th>
+                                <th class="text-center">Qui</th>
+                                <th class="text-center">Sex</th>
+                                <th class="text-center">Sáb</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for week in calendar_grid %}
+                            <tr>
+                                {% for cell in week %}
+                                <td class="text-center p-1 calendar-day {{ 'text-muted' if not cell.in_month else '' }} {{ 'calendar-future' if cell.in_month and cell.is_future else '' }}"
+                                    data-date="{{ cell.day.isoformat() }}"
+                                    {% if cell.in_month and cell.is_future %}onclick="openFutureJustificationModal('{{ cell.day.isoformat() }}')" style="cursor:pointer;"{% endif %}>
+                                    <div>{{ cell.day.day }}</div>
+                                    {% if cell.statuses %}
+                                    <div class="d-flex justify-content-center gap-1 mt-1">
+                                        {% if 'pending' in cell.statuses %}<span class="calendar-dot bg-warning"></span>{% endif %}
+                                        {% if 'approved' in cell.statuses %}<span class="calendar-dot bg-success"></span>{% endif %}
+                                        {% if 'rejected' in cell.statuses %}<span class="calendar-dot bg-danger"></span>{% endif %}
+                                    </div>
+                                    {% endif %}
+                                </td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-muted small mb-0 mt-2"><i class="bi bi-info-circle"></i> Clique num dia a partir de hoje para justificar uma falta ou atraso. Legenda: <span class="badge bg-warning text-dark">pendente</span> <span class="badge bg-success">aprovada</span> <span class="badge bg-danger">rejeitada</span>.</p>
+            </div>
+        </div>
         <!-- Recursos Avançados (Inconvenientes) -->
         <div class="mt-5 pt-5 opacity-50" style="font-size: 0.75rem;">
             <p class="text-muted text-center text-decoration-underline" style="cursor: pointer;" onclick="document.getElementById('hiddenActions').classList.toggle('d-none')">
@@ -218,9 +267,9 @@
                 <p class="small text-muted mb-2">Esqueceu de bater o ponto ontem? Solicite uma correção que será analisada pelo gestor.</p>
                 <button class="btn btn-xs btn-danger py-0" onclick="new bootstrap.Modal(document.getElementById('correctionModal')).show()">Solicitar Correção Retroativa</button>
 
-                <h6 class="small fw-bold mt-3">Solicitação de Ajuste Antecipado</h6>
-                <p class="small text-muted mb-2">Vai chegar atrasado ou sair mais cedo? Peça aprovação antes e não precise justificar depois.</p>
-                <button class="btn btn-xs btn-warning py-0 text-dark" onclick="new bootstrap.Modal(document.getElementById('clockRequestModal')).show()">Solicitar Ajuste Antecipado</button>
+                <h6 class="small fw-bold mt-3">Justificativa de Falta/Atraso</h6>
+                <p class="small text-muted mb-2">Vai faltar, chegar atrasado ou sair mais cedo? Justifique antecipadamente para aprovação do superior.</p>
+                <button class="btn btn-xs btn-warning py-0 text-dark" onclick="new bootstrap.Modal(document.getElementById('clockRequestModal')).show()">Justificar falta ou atraso</button>
             </div>
         </div>
     </div>
@@ -339,47 +388,48 @@
         </div>
     </div>
 
-    <!-- Modal de Solicitação de Ajuste Antecipado (pré-aprovação) -->
+    <!-- Modal de Justificativa Futura (falta/atraso) -->
     <div class="modal fade" id="clockRequestModal" tabindex="-1">
         <div class="modal-dialog">
             <form action="{{ url_for('clock_request') }}" method="POST" class="modal-content">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
-                    <h5 class="modal-title">Solicitar Ajuste Antecipado</h5>
+                    <h5 class="modal-title">Justificar falta ou atraso</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label small">Data do ajuste</label>
-                        <input type="date" name="entry_date" class="form-control" required>
+                        <label class="form-label small">Data</label>
+                        <input type="date" name="entry_date" id="future_entry_date" class="form-control" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small">Estágio</label>
-                        <select name="stage" class="form-select" required>
-                            <option value="arrival">Chegada</option>
-                            <option value="lunch_start">Saída Almoço</option>
-                            <option value="lunch_end">Volta Almoço</option>
-                            <option value="departure">Fim Jornada</option>
+                        <label class="form-label small fw-bold">Tipo</label>
+                        <select name="kind" id="future_kind" class="form-select" onchange="toggleFutureKind()">
+                            <option value="atraso">Atraso (chegar tarde / sair cedo)</option>
+                            <option value="falta">Falta (dia inteiro)</option>
                         </select>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label small">Direção</label>
-                        <select name="direction" class="form-select" required>
-                            <option value="later">Mais tarde</option>
-                            <option value="earlier">Mais cedo</option>
-                        </select>
+                    <div id="future_atraso_fields">
+                        <div class="mb-3">
+                            <label class="form-label small">O que vai acontecer?</label>
+                            <select name="stage" id="future_stage" class="form-select" onchange="syncFutureDirection()">
+                                <option value="arrival">Vou chegar mais tarde</option>
+                                <option value="departure">Vou sair mais cedo</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small">Horário previsto</label>
+                            <input type="time" name="proposed_time" class="form-control" required>
+                        </div>
+                        <input type="hidden" name="direction" id="future_direction" value="later">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small">Horário proposto (HH:MM)</label>
-                        <input type="time" name="proposed_time" class="form-control" required>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small">Motivo</label>
-                        <textarea name="reason" class="form-control" rows="2" placeholder="Ex: consulta médica, reunião..."></textarea>
+                        <label class="form-label small">Justificativa / Motivo</label>
+                        <textarea name="reason" class="form-control" rows="2" required placeholder="Explique o motivo da falta ou do atraso..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="submit" class="btn btn-warning w-100 text-dark">Enviar para Aprovação</button>
+                    <button type="submit" class="btn btn-warning text-dark w-100">Enviar para Aprovação</button>
                 </div>
             </form>
         </div>
@@ -510,6 +560,38 @@
             return true;
         };
     }
+
+    function toggleFutureKind() {
+        var kind = document.getElementById('future_kind').value;
+        var isAtraso = kind === 'atraso';
+        var atrasoFields = document.getElementById('future_atraso_fields');
+        atrasoFields.style.display = isAtraso ? '' : 'none';
+        atrasoFields.querySelectorAll('input, select').forEach(function (field) {
+            field.disabled = !isAtraso;
+        });
+    }
+
+    function syncFutureDirection() {
+        var stage = document.getElementById('future_stage').value;
+        document.getElementById('future_direction').value = stage === 'arrival' ? 'later' : 'earlier';
+    }
+
+    function openFutureJustificationModal(dateStr) {
+        document.getElementById('future_entry_date').value = dateStr;
+        toggleFutureKind();
+        new bootstrap.Modal(document.getElementById('clockRequestModal')).show();
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var field = document.getElementById('future_entry_date');
+        if (!field) {
+            return;
+        }
+        var now = new Date();
+        var month = String(now.getMonth() + 1).padStart(2, '0');
+        var day = String(now.getDate()).padStart(2, '0');
+        field.min = now.getFullYear() + '-' + month + '-' + day;
+    });
 </script>
 
 <!-- Note Modal -->

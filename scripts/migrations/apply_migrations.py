@@ -78,6 +78,13 @@ BASE_MIGRATIONS = [
     # Metas (gamified accomplishments): a goal target date and a points reward.
     "ALTER TABLE accomplishments ADD COLUMN IF NOT EXISTS target_date DATE;",
     "ALTER TABLE accomplishments ADD COLUMN IF NOT EXISTS points INTEGER NOT NULL DEFAULT 0;",
+
+    # Future absence/lateness justifications: add a kind (falta/atraso) and allow
+    # stage/direction/proposed_time to be null for a full-day absence.
+    "ALTER TABLE clock_requests ADD COLUMN IF NOT EXISTS kind VARCHAR(20) NOT NULL DEFAULT 'atraso';",
+    "ALTER TABLE clock_requests ALTER COLUMN stage DROP NOT NULL;",
+    "ALTER TABLE clock_requests ALTER COLUMN direction DROP NOT NULL;",
+    "ALTER TABLE clock_requests ALTER COLUMN proposed_time DROP NOT NULL;",
 ]
 
 
