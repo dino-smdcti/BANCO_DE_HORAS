@@ -164,3 +164,55 @@ def test_approved_falta_justification_excuses_flagged_day(client, uow):
         ponto = next(p for p in user.time_entries if p.entry_date == date(2026, 6, 2))
         assert ponto.status is PontoStatus.JUSTIFIED
         assert ponto.justification == "Consulta"
+
+
+def test_approved_atraso_excuses_already_flagged_anomaly(client, uow):
+    mgr = _create_user(uow, "mgr_cr6@test.com", role="manager")
+    team_id = _make_team_with_lead(uow, mgr)
+    emp = _create_user(uow, "emp_cr6@test.com", team_id=team_id)
+    services.create_clock_request(uow, emp, date(2026, 6, 3), "arrival", "later", time(9, 0), "Trânsito")
+
+    with uow:
+        request_id = uow.session.execute(select(ClockRequest)).scalars().first().request_id
+        user = uow.users.get_user_by_id(emp)
+        user.time_entries.append(DailyPonto(
+            user_id=emp, entry_date=date(2026, 6, 3), arrival=time(9, 10),
+            arrival_late=True, status=PontoStatus.LATE))
+        uow.commit()
+
+    _login(client, mgr)
+    r = client.post(f"/clock-request/{request_id}/review", data={"action": "approve"}, follow_redirects=False)
+    assert r.status_code == 302
+
+    with uow:
+        user = uow.users.get_user_by_id(emp)
+        ponto = next(p for p in user.time_entries if p.entry_date == date(2026, 6, 3))
+        assert ponto.arrival_late_reviewed
+        assert ponto.arrival_late_approved
+        assert not ponto.has_anomaly
+
+
+def test_approved_atraso_excuses_departure_anomaly(client, uow):
+    mgr = _create_user(uow, "mgr_cr7@test.com", role="manager")
+    team_id = _make_team_with_lead(uow, mgr)
+    emp = _create_user(uow, "emp_cr7@test.com", team_id=team_id)
+    services.create_clock_request(uow, emp, date(2026, 6, 4), "departure", "earlier", time(16, 0), "Consulta")
+
+    with uow:
+        request_id = uow.session.execute(select(ClockRequest)).scalars().first().request_id
+        user = uow.users.get_user_by_id(emp)
+        user.time_entries.append(DailyPonto(
+            user_id=emp, entry_date=date(2026, 6, 4), departure=time(15, 30),
+            departure_early=True, status=PontoStatus.LATE))
+        uow.commit()
+
+    _login(client, mgr)
+    r = client.post(f"/clock-request/{request_id}/review", data={"action": "approve"}, follow_redirects=False)
+    assert r.status_code == 302
+
+    with uow:
+        user = uow.users.get_user_by_id(emp)
+        ponto = next(p for p in user.time_entries if p.entry_date == date(2026, 6, 4))
+        assert ponto.departure_early_reviewed
+        assert ponto.departure_early_approved
+        assert not ponto.has_anomaly

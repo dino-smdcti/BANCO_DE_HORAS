@@ -144,6 +144,7 @@ def review_clock_request(
                                 _justify_existing_ponto(uow, request)
                                 add_notification(uow, request.user_id, f"Sua justificativa de falta para {request.entry_date} foi APROVADA.")
                         else:
+                                _excuse_existing_anomaly(uow, request)
                                 add_notification(uow, request.user_id, f"Sua justificativa de atraso para {request.entry_date} foi APROVADA.")
                 else:
                         if not reviewer_notes:
@@ -176,6 +177,45 @@ def _justify_existing_ponto(uow: AbstractUnitOfWork, request: ClockRequest) -> N
                 ponto.justification = request.reason or "Falta justificada antecipadamente."
 
 
+# Latency flags (flag, reviewed, approved) excused when a lateness request is
+# approved after the clock was already registered. ``lunch_start`` covers both
+# the late and early variants, mirroring the clock-time auto-excuse.
+_ATRASO_ANOMALY_FLAGS = {
+        STAGE_ARRIVAL: (
+                ("arrival_late", "arrival_late_reviewed", "arrival_late_approved"),
+        ),
+        STAGE_LUNCH_START: (
+                ("lunch_start_late", "lunch_start_late_reviewed", "lunch_start_late_approved"),
+                ("lunch_start_early", "lunch_start_early_reviewed", "lunch_start_early_approved"),
+        ),
+        STAGE_LUNCH_END: (
+                ("lunch_end_late", "lunch_end_late_reviewed", "lunch_end_late_approved"),
+        ),
+        STAGE_DEPARTURE: (
+                ("departure_early", "departure_early_reviewed", "departure_early_approved"),
+        ),
+}
+
+
+def _excuse_existing_anomaly(uow: AbstractUnitOfWork, request: ClockRequest) -> None:
+        """Excuse a lateness anomaly that was already flagged before the approval.
+
+        The clock-time path auto-excuses pre-approved requests. When the superior
+        approves after the employee clocked, the anomaly already exists, so mirror
+        the manual anomaly approval: mark it reviewed and approved.
+        """
+        user = uow.users.get_user_by_id(request.user_id)
+        if not user:
+                return
+        ponto = next((p for p in user.time_entries if p.entry_date == request.entry_date), None)
+        if not ponto or ponto.status in (PontoStatus.DISMISSED, PontoStatus.CORRECTED):
+                return
+        for flag, reviewed, approved in _ATRASO_ANOMALY_FLAGS.get(request.stage, ()):
+                if getattr(ponto, flag):
+                        setattr(ponto, reviewed, True)
+                        setattr(ponto, approved, True)
+
+
 def has_approved_clock_request(uow: AbstractUnitOfWork, user_id: int, entry_date, stage: str) -> bool:
         request = uow.session.execute(
                 select(ClockRequest).where(
@@ -184,5 +224,5 @@ def has_approved_clock_request(uow: AbstractUnitOfWork, user_id: int, entry_date
                         ClockRequest.stage == stage,
                         ClockRequest.status == CORRECTION_STATUS_APPROVED,
                 )
-        ).scalar_one_or_none()
+        ).scalars().first()
         return request is not None

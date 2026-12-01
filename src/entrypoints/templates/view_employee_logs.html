@@ -196,7 +196,7 @@
                                     {% if p.status_label == 'Desconhecido' %}
                                         <span></span>
                                     {% elif p.status.value == 'Atrasado' %}
-                                        <span class="badge {{ 'bg-warning text-dark' if p.arrival_late_reviewed or p.arrival_late_approved or p.arrival_late_excused else 'bg-danger text-white' }} mt-1" style="display: block;">{{ p.status_label }}</span>
+                                        <span class="badge {{ 'bg-warning text-dark' if not p.has_anomaly else 'bg-danger text-white' }} mt-1" style="display: block;">{{ p.status_label }}</span>
                                     {% else %}
                                         {% if p.is_vacation %}
                                             <span class="badge bg-success d-inline-flex align-items-center gap-1">
