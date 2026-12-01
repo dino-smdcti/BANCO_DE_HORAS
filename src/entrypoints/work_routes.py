@@ -2,7 +2,7 @@ from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from src.config import BOARD_STAGES, TASK_STATUS_LABELS, TASK_STATUSES, WORKFORCE_ENABLED
-from src.entrypoints.decorators import handle_errors, manager_required
+from src.entrypoints.decorators import admin_required, handle_errors, manager_required
 from src.entrypoints.web_helpers import INVALID_DATE, is_management_role, new_uow, parse_date
 from src.service_layer import services
 
@@ -152,6 +152,7 @@ def _parse_request_dates():
 
 
 @login_required
+@admin_required
 @handle_errors
 def work_reports():
         uow = new_uow()
@@ -822,6 +823,7 @@ def work_culture_events_delete(event_id):
 
 
 @login_required
+@admin_required
 @handle_errors
 def work_exec():
         uow = new_uow()
@@ -841,6 +843,7 @@ def work_exec():
 
 
 @login_required
+@admin_required
 @handle_errors
 def work_exec_team(team_id):
         uow = new_uow()

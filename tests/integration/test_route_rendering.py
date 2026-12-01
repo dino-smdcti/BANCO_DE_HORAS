@@ -973,39 +973,37 @@ class TestWorkEvents:
 # ===================================================================
 
 class TestWorkExec:
-    def test_exec_page_renders_for_employee(self, client, uow):
+    def test_exec_page_redirects_for_employee(self, client, uow):
         uid = _create_user(uow, "emp_exec@test.com", role="employee")
+        _login(client, uid)
+        r = client.get("/work/exec", follow_redirects=False)
+        assert r.status_code == 302
+
+    def test_exec_page_renders_for_admin(self, client, uow):
+        uid = _create_user(uow, "adm_exec@test.com", role="admin")
         _login(client, uid)
         r = client.get("/work/exec")
         assert r.status_code == 200
         assert "Executivo".encode("utf-8") in r.data
 
     def test_exec_page_shows_team_data(self, client, uow):
-        emp_id = _create_user(uow, "emp_execb@test.com", role="employee")
+        admin_id = _create_user(uow, "adm_execb@test.com", role="admin")
         with uow:
-            team_id = uow.users.get_user_by_id(emp_id).team_id
-            from src.service_layer.user_service import register_user
-            register_user(uow, "boss_exec@test.com", "pass", "gestor")
-            boss = uow.users.get_user_by_email("boss_exec@test.com")
-            uow.commit()
+            team_id = uow.users.get_user_by_id(admin_id).team_id
             from src.service_layer.accomplishment_service import create_accomplishment
-            create_accomplishment(uow, boss.user_id, team_id=team_id, title="Meta boom", start_date=date(2026, 1, 1))
-        _login(client, emp_id)
+            create_accomplishment(uow, admin_id, team_id=team_id, title="Meta boom", start_date=date(2026, 1, 1))
+        _login(client, admin_id)
         r = client.get("/work/exec")
         assert r.status_code == 200
         assert "Meta boom".encode("utf-8") not in r.data  # achievements shown in detail page, not overview
 
     def test_exec_team_detail_renders(self, client, uow):
-        emp_id = _create_user(uow, "emp_execc@test.com", role="employee")
+        admin_id = _create_user(uow, "adm_execc@test.com", role="admin")
         with uow:
-            team_id = uow.users.get_user_by_id(emp_id).team_id
-            from src.service_layer.user_service import register_user
+            team_id = uow.users.get_user_by_id(admin_id).team_id
             from src.service_layer.accomplishment_service import create_accomplishment
-            register_user(uow, "boss_execc@test.com", "pass", "gestor")
-            boss = uow.users.get_user_by_email("boss_execc@test.com")
-            uow.commit()
-            create_accomplishment(uow, boss.user_id, team_id=team_id, title="Conquista visível", start_date=date(2026, 1, 1))
-        _login(client, emp_id)
+            create_accomplishment(uow, admin_id, team_id=team_id, title="Conquista visível", start_date=date(2026, 1, 1))
+        _login(client, admin_id)
         r = client.get(f"/work/exec/{team_id}")
         assert r.status_code == 200
         assert "Conquista visível".encode("utf-8") in r.data
@@ -1049,16 +1047,28 @@ class TestWorkforceMode:
         assert r.status_code == 200
         html = r.data.decode("utf-8")
         assert "Tarefas" in html
-        assert "Executivo" in html
+        assert "Executivo" not in html
         assert ">Voltar ao Ponto<" in html
         assert 'id="appModeSwitch"' in html
         assert "app-mode-switch-track" in html
         assert "app-mode-switch-knob" in html
         assert 'data-mode="work"' in html
         assert ">Atividade<" in html
-        assert ">Gestão<" in html
+        assert ">Gestão<" not in html
         assert ">Ponto<" not in html
         assert ">Times<" not in html
+
+    def test_work_page_nav_shows_management_links_for_admin(self, client, uow):
+        # Executivo and Relatórios are secretary-only, both in the desktop menu
+        # and in the mobile bottom tray.
+        uid = _create_user(uow, "adm_moded@test.com", role="admin")
+        _login(client, uid)
+        r = client.get("/work/tasks")
+        assert r.status_code == 200
+        html = r.data.decode("utf-8")
+        assert "Executivo" in html
+        assert "Relatórios" in html
+        assert ">Gestão<" in html
 
     def test_clock_page_nav_is_isolated(self, client, uow):
         # The clock dashboard renders the clock nav + the Workforce switch entry
@@ -1128,8 +1138,14 @@ class TestWorkDashboard:
 
 
 class TestWorkReports:
-    def test_reports_renders_for_employee(self, client, uow):
+    def test_reports_redirects_for_employee(self, client, uow):
         uid = _create_user(uow, "emp_wrep@test.com", role="employee")
+        _login(client, uid)
+        r = client.get("/work/reports", follow_redirects=False)
+        assert r.status_code == 302
+
+    def test_reports_renders_for_admin(self, client, uow):
+        uid = _create_user(uow, "adm_wrep@test.com", role="admin")
         _login(client, uid)
         r = client.get("/work/reports")
         assert r.status_code == 200
@@ -1155,20 +1171,15 @@ class TestWorkReports:
         assert "Conquista no período".encode("utf-8") in r2.data
 
     def test_reports_period_swapped_is_safe(self, client, uow):
-        uid = _create_user(uow, "emp_wrepswap@test.com", role="employee")
+        uid = _create_user(uow, "adm_wrepswap@test.com", role="admin")
         _login(client, uid)
         r = client.get("/work/reports?from=2026-06-30&to=2026-06-01")
         assert r.status_code == 200
 
     def test_reports_out_of_scope_team_redirects(self, client, uow):
-        uid = _create_user(uow, "emp_wrepscope@test.com", role="employee")
+        uid = _create_user(uow, "adm_wrepscope@test.com", role="admin")
         _login(client, uid)
-        with uow:
-            extra = Team(name="another_wrep_team")
-            uow.session.add(extra)
-            uow.commit()
-            target = extra.team_id
-        r = client.get(f"/work/reports?team_id={target}")
+        r = client.get("/work/reports?team_id=999999")
         assert r.status_code == 302
 
 
@@ -1187,7 +1198,8 @@ class TestWorkGuides:
         "/work/reports",
     ])
     def test_every_work_page_has_guide(self, client, uow, url):
-        uid = _create_user(uow, f"emp_guide_{abs(hash(url)) % 10**6}@test.com", role="employee")
+        role = "admin" if url in ("/work/exec", "/work/reports") else "employee"
+        uid = _create_user(uow, f"emp_guide_{abs(hash(url)) % 10**6}@test.com", role=role)
         _login(client, uid)
         r = client.get(url)
         assert r.status_code == 200

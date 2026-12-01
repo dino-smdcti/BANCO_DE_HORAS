@@ -10,7 +10,9 @@
     <h1 class="h3 mb-0"><i class="bi bi-speedometer2"></i> Painel Workforce</h1>
     <div class="d-flex gap-2">
         <a class="btn btn-outline-primary" href="{{ url_for('work_tasks') }}"><i class="bi bi-list-check"></i> Tarefas</a>
-        <a class="btn btn-outline-primary" href="{{ url_for('work_exec') }}"><i class="bi bi-bar-chart-line"></i> Executivo</a>
+        {% if current_user.role in ADMIN_ROLES %}
+            <a class="btn btn-outline-primary" href="{{ url_for('work_exec') }}"><i class="bi bi-bar-chart-line"></i> Executivo</a>
+        {% endif %}
     </div>
 </div>
 {% include "_work_guide.html" %}
