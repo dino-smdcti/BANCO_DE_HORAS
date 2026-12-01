@@ -127,15 +127,20 @@
                                 </a>
                             {% endif %}
                             {% if current_user.role in ADMIN_ROLES %}
-                                <a class="nav-link text-white d-flex align-items-center gap-1" href="{{ url_for('audit_logs') }}">
-                                    <i class="bi bi-shield-lock"></i> <span>Auditoria</span>
-                                </a>
-                                <a class="nav-link text-white d-flex align-items-center gap-1" href="{{ url_for('teams_page') }}">
-                                    <i class="bi bi-diagram-3"></i> <span>Times</span>
-                                </a>
-                                <a class="nav-link text-white d-flex align-items-center gap-1" href="{{ url_for('metrics_panel') }}">
-                                    <i class="bi bi-bar-chart-line"></i> <span>Métricas</span>
-                                </a>
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle text-white" href="#" data-bs-toggle="dropdown">
+                                        <i class="bi bi-shield-lock"></i> <span>Secretaria</span>
+                                    </a>
+                                    <ul class="dropdown-menu dropdown-menu-dark">
+                                        {% if WORKFORCE_ENABLED %}
+                                            <li><a class="dropdown-item" href="{{ url_for('work_exec') }}"><i class="bi bi-bar-chart-steps me-1"></i> Executivo</a></li>
+                                            <li><a class="dropdown-item" href="{{ url_for('work_reports') }}"><i class="bi bi-file-earmark-bar-graph me-1"></i> Relatórios</a></li>
+                                        {% endif %}
+                                        <li><a class="dropdown-item" href="{{ url_for('audit_logs') }}"><i class="bi bi-shield-lock me-1"></i> Auditoria</a></li>
+                                        <li><a class="dropdown-item" href="{{ url_for('teams_page') }}"><i class="bi bi-diagram-3 me-1"></i> Times</a></li>
+                                        <li><a class="dropdown-item" href="{{ url_for('metrics_panel') }}"><i class="bi bi-bar-chart-line me-1"></i> Métricas</a></li>
+                                    </ul>
+                                </li>
                             {% endif %}
                             <a class="nav-link text-white d-flex align-items-center gap-1" href="{{ url_for('dashboard') }}">
                                 <i class="bi bi-calendar-check"></i> <span>Ponto</span>
@@ -156,7 +161,13 @@
             {% if data_app_mode == 'work' %}
                 <a href="{{ url_for('work_dashboard') }}" title="Painel"><i class="bi bi-speedometer2"></i></a>
                 <a href="{{ url_for('work_tasks') }}" title="Tarefas"><i class="bi bi-list-check"></i></a>
+                <a href="{{ url_for('work_accomplishments') }}" title="Metas"><i class="bi bi-trophy"></i></a>
                 <a href="{{ url_for('work_ideas') }}" title="Ideias"><i class="bi bi-lightbulb"></i></a>
+                <a href="{{ url_for('work_5s') }}" title="5S"><i class="bi bi-clipboard-check"></i></a>
+                <a href="{{ url_for('work_teams') }}" title="Equipes"><i class="bi bi-people"></i></a>
+                <a href="{{ url_for('work_culture_wiki') }}" title="Wiki"><i class="bi bi-journal-text"></i></a>
+                <a href="{{ url_for('work_culture_likes') }}" title="Likes"><i class="bi bi-heart"></i></a>
+                <a href="{{ url_for('work_culture_events') }}" title="Eventos"><i class="bi bi-calendar-event"></i></a>
                 {% if current_user.role in ADMIN_ROLES %}
                     <a href="{{ url_for('work_exec') }}" title="Executivo"><i class="bi bi-bar-chart-steps"></i></a>
                     <a href="{{ url_for('work_reports') }}" title="Relatórios"><i class="bi bi-file-earmark-bar-graph"></i></a>
@@ -168,6 +179,10 @@
                     <a href="{{ url_for('clock_requests_panel') }}" title="Justificativas de falta"><i class="bi bi-chat-left-text"></i></a>
                 {% endif %}
                 {% if current_user.role in ADMIN_ROLES %}
+                    {% if WORKFORCE_ENABLED %}
+                        <a href="{{ url_for('work_exec') }}" title="Executivo"><i class="bi bi-bar-chart-steps"></i></a>
+                        <a href="{{ url_for('work_reports') }}" title="Relatórios"><i class="bi bi-file-earmark-bar-graph"></i></a>
+                    {% endif %}
                     <a href="{{ url_for('audit_logs') }}" title="Auditoria"><i class="bi bi-shield-lock"></i></a>
                     <a href="{{ url_for('teams_page') }}" title="Times"><i class="bi bi-diagram-3"></i></a>
                     <a href="{{ url_for('metrics_panel') }}" title="Métricas"><i class="bi bi-bar-chart-line"></i></a>
