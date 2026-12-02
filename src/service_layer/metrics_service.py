@@ -25,6 +25,7 @@ def compute_period_metrics(user: User, start_date: date, end_date: date) -> dict
                 "expected_minutes": 0,
                 "missed_minutes": 0,
                 "conceded_minutes": 0,
+                "authorized_extra_minutes": 0,
                 "balance_minutes": 0,
                 "days_counted": 0,
         }
@@ -64,7 +65,12 @@ def compute_period_metrics(user: User, start_date: date, end_date: date) -> dict
                 excused = _has_excused_anomaly(ponto)
                 day_worked = ponto.get_predicted_worked_minutes(schedule) if excused else ponto.worked_minutes
                 metrics["worked_minutes"] += day_worked
-                metrics["balance_minutes"] += (day_worked - target)
+                authorized = max(0, int(getattr(ponto, "authorized_extra_minutes", 0) or 0))
+                metrics["authorized_extra_minutes"] += authorized
+                day_balance = day_worked - target
+                if day_balance > 0:
+                        day_balance = min(day_balance, authorized)
+                metrics["balance_minutes"] += day_balance
 
         return metrics
 
@@ -128,17 +134,17 @@ def _build_bulk_workbook(uow, users, start_date, end_date):
         header_fill = PatternFill(start_color="F2F2F2", end_color="F2F2F2", fill_type="solid")
         border = Border(left=Side(style="thin"), right=Side(style="thin"), top=Side(style="thin"), bottom=Side(style="thin"))
 
-        sheet.merge_cells("A1:G1")
+        sheet.merge_cells("A1:H1")
         sheet["A1"] = "RELATÓRIO DE BANCO DE HORAS"
         sheet["A1"].font = title_font
         sheet["A1"].alignment = Alignment(horizontal="center")
 
-        sheet.merge_cells("A2:G2")
+        sheet.merge_cells("A2:H2")
         sheet["A2"] = f"Período: {start_date.strftime('%d/%m/%Y')} até {end_date.strftime('%d/%m/%Y')}"
         sheet["A2"].font = value_font
         sheet["A2"].alignment = Alignment(horizontal="center")
 
-        headers = ["Funcionário", "Matrícula", "Equipe", "Horas Trabalhadas", "Horas Faltantes", "Horas Concedidas", "Saldo"]
+        headers = ["Funcionário", "Matrícula", "Equipe", "Horas Trabalhadas", "Extras Autorizadas", "Horas Faltantes", "Horas Concedidas", "Saldo"]
         for column, header in enumerate(headers, start=1):
                 cell = sheet.cell(row=4, column=column, value=header)
                 cell.font = header_font
@@ -154,6 +160,7 @@ def _build_bulk_workbook(uow, users, start_date, end_date):
                         user.profile.registration_number or "-",
                         team_name_for(uow, user),
                         format_minutes(metrics["worked_minutes"]),
+                        format_minutes(metrics["authorized_extra_minutes"]),
                         format_minutes(metrics["missed_minutes"]),
                         format_minutes(metrics["conceded_minutes"]),
                         format_minutes(metrics["balance_minutes"]),
@@ -165,7 +172,7 @@ def _build_bulk_workbook(uow, users, start_date, end_date):
                         cell.alignment = Alignment(horizontal="center")
                 row += 1
 
-        for index, width in enumerate([32, 14, 18, 18, 16, 18, 14], start=1):
+        for index, width in enumerate([32, 14, 18, 18, 18, 16, 18, 14], start=1):
                 sheet.column_dimensions[get_column_letter(index)].width = width
 
         output = io.BytesIO()

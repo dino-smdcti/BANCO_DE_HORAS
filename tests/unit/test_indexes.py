@@ -9,6 +9,8 @@ EXPECTED_INDEXES = {
     "ix_audit_logs_timestamp",
     "ix_notifications_user_created",
     "ix_correction_requests_status",
+    "ix_extra_hours_requests_status",
+    "ix_extra_hours_requests_user_date",
     "ix_vacations_user_dates",
     "ix_attestations_user_dates",
     "ix_users_role",

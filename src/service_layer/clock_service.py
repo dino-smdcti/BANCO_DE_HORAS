@@ -11,6 +11,7 @@ from src.service_layer.notifications import add_notification
 from src.service_layer.audit import log_action
 from src.service_layer.attendance_helpers import _ponto_for, _require_user
 from src.service_layer.clock_request_service import has_approved_clock_request
+from src.service_layer.extra_hours_service import apply_approved_extra_hours
 from src.config import (
         ANOMALY_ACTION_APPROVE,
         ANOMALY_ACTION_EXCUSE,
@@ -247,6 +248,7 @@ def _register_departure(uow, user, ponto, now_time, today, location, notes):
         ponto.departure = now_time
         _log_location(ponto, f"{LOCATION_PREFIX_DEPARTURE}: {location}")
         _flag_if_departure_early(uow, ponto, user, today, now_time)
+        apply_approved_extra_hours(uow, user, today)
         if notes:
                 ponto.notes = notes
 

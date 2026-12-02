@@ -66,6 +66,16 @@ from src.service_layer.clock_service import (
 from src.service_layer.notifications import add_notification, mark_notifications_as_read
 from src.service_layer.okr_service import objective_progress, objective_rollup, task_completion_ratio
 from src.service_layer.clock_request_service import create_clock_request, get_superior_id, list_all_clock_requests, list_clock_requests_for_superior, list_clock_requests_for_user, review_clock_request
+from src.service_layer.extra_hours_service import (
+        approved_extra_minutes,
+        authorize_extra_hours,
+        create_extra_hours_request,
+        list_all_extra_hours,
+        list_extra_hours_for_superior,
+        list_extra_hours_for_user,
+        list_pending_extra_hours,
+        review_extra_hours_request,
+)
 from src.service_layer.metrics_service import compute_period_metrics, format_minutes, generate_bulk_report_excel, list_clocking_users, team_name_for
 from src.service_layer.permissions import ensure_manager, ensure_managed_user, ensure_not_self
 from src.service_layer.report_service import generate_excel_report
@@ -98,7 +108,9 @@ __all__ = [
         "add_holiday",
         "add_notification",
         "add_vacation",
+        "approved_extra_minutes",
         "assign_user_team",
+        "authorize_extra_hours",
         "build_work_report",
         "bulk_delete_ponto_entries",
         "bulk_dismiss_justifications",
@@ -111,6 +123,7 @@ __all__ = [
         "compute_period_metrics",
         "create_accomplishment",
         "create_clock_request",
+        "create_extra_hours_request",
         "create_idea",
         "create_journey_type",
         "create_s5_audit",
@@ -150,14 +163,18 @@ __all__ = [
         "give_kudo",
         "list_accomplishments",
         "list_all_clock_requests",
+        "list_all_extra_hours",
         "list_clock_requests_for_superior",
         "list_clock_requests_for_user",
         "list_exec_kpis",
+        "list_extra_hours_for_superior",
+        "list_extra_hours_for_user",
         "list_ideas",
         "list_journey_types",
         "list_kudos",
         "list_clocking_users",
         "list_pending_corrections",
+        "list_pending_extra_hours",
         "list_s5_audits",
         "list_team_events",
         "list_team_members",
@@ -180,6 +197,7 @@ __all__ = [
         "review_anomaly_badge",
         "review_correction_request",
         "review_clock_request",
+        "review_extra_hours_request",
         "review_justification",
         "seed_holidays",
         "set_idea_status",

@@ -63,6 +63,9 @@ def register_routes(app):
         app.add_url_rule("/manager/review-justification/<int:employee_id>/<string:entry_date>", "review_justification", review_justification, methods=["POST"])
         app.add_url_rule("/clock-requests", "clock_requests_panel", clock_requests_panel)
         app.add_url_rule("/clock-request/<int:request_id>/review", "review_clock_request", review_clock_request_route, methods=["POST"])
+        app.add_url_rule("/extra-hours", "extra_hours_panel", extra_hours_panel)
+        app.add_url_rule("/extra-hours/<int:request_id>/review", "review_extra_hours", review_extra_hours_route, methods=["POST"])
+        app.add_url_rule("/manager/authorize-extra-hours/<int:employee_id>", "authorize_extra_hours", authorize_extra_hours_route, methods=["POST"])
         app.add_url_rule("/manager/archived-justifications", "archived_justifications", archived_justifications)
         app.add_url_rule("/manager/archive-justification-action/<int:employee_id>/<string:entry_date>", "archive_justification_action", archive_justification_action, methods=["POST"])
         app.add_url_rule("/management", "management_panel", management_panel)
@@ -226,6 +229,70 @@ def _clock_request_row(uow, request):
                 "stage": request.stage,
                 "direction": request.direction,
                 "proposed_time": request.proposed_time,
+                "reason": request.reason,
+                "status": request.status,
+                "reviewer_notes": request.reviewer_notes,
+                "created_at": request.created_at,
+                "can_review": request.superior_id == int(current_user.id) and request.status == "pending",
+        }
+
+
+@login_required
+@manager_required
+@handle_errors
+def extra_hours_panel():
+        uow = new_uow()
+        with uow:
+                if current_user.role in ADMIN_ROLES:
+                        requests = services.list_all_extra_hours(uow)
+                else:
+                        requests = services.list_extra_hours_for_superior(uow, int(current_user.id))
+                display = [_extra_hours_row(uow, request) for request in requests]
+                return render_template("extra_hours.html", requests=display)
+
+
+@login_required
+@manager_required
+@handle_errors
+def review_extra_hours_route(request_id):
+        approved = request.form.get("action") == "approve"
+        reviewer_notes = request.form.get("reviewer_notes") or None
+        uow = new_uow()
+        try:
+                services.review_extra_hours_request(uow, int(current_user.id), request_id, approved, reviewer_notes)
+                flash("Solicitação de horas extras processada.", "success")
+        except (ValueError, PermissionError) as error:
+                flash(str(error), "danger")
+        return redirect(url_for("extra_hours_panel"))
+
+
+@login_required
+@manager_required
+@handle_errors
+def authorize_extra_hours_route(employee_id):
+        uow = new_uow()
+        try:
+                entry_date = parse_date_arg(request.form.get("entry_date"))
+                raw_hours = request.form.get("hours")
+                minutes = int(round(float(raw_hours) * 60)) if raw_hours else 0
+                services.authorize_extra_hours(
+                        uow, int(current_user.id), employee_id, entry_date, minutes,
+                        request.form.get("reason"),
+                )
+                flash("Horas extras autorizadas com sucesso.", "success")
+        except (ValueError, PermissionError) as error:
+                flash(str(error), "danger")
+        return redirect_to_employee_logs(employee_id)
+
+
+def _extra_hours_row(uow, request):
+        requester = uow.users.get_user_by_id(request.user_id)
+        return {
+                "id": request.request_id,
+                "requester": (requester.profile.full_name or requester.email) if requester else "-",
+                "entry_date": request.entry_date,
+                "requested_minutes": request.requested_minutes,
+                "authorized_minutes": request.authorized_minutes,
                 "reason": request.reason,
                 "status": request.status,
                 "reviewer_notes": request.reviewer_notes,
@@ -792,6 +859,7 @@ def _render_management_panel(uow):
                 faltas=_faltas(employees),
                 justificativas=_justificativas(employees),
                 pending_corrections=_corrections_display(uow),
+                pending_extra_hours=_extra_hours_pending_display(uow),
                 holidays=_holidays_serialized(uow),
         )
 
@@ -845,6 +913,11 @@ def _dismissed_entries(employees):
 def _corrections_display(uow):
         pending = services.list_pending_corrections(uow, int(current_user.id))
         return [_correction_row(uow, request) for request in pending]
+
+
+def _extra_hours_pending_display(uow):
+        pending = services.list_pending_extra_hours(uow, int(current_user.id))
+        return [_extra_hours_row(uow, request) for request in pending]
 
 
 def _correction_row(uow, request):

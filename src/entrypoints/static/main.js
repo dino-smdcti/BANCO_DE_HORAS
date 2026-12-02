@@ -254,6 +254,7 @@ function updateDynamicTimer() {
     const lunchEndStr = timerElement.getAttribute('data-lunch-end');
     const departureStr = timerElement.getAttribute('data-departure');
     const expectedDailyMinutes = parseInt(timerElement.getAttribute('data-expected-daily') || '0');
+    const authorizedExtraMinutes = parseInt(timerElement.getAttribute('data-authorized-extra-minutes') || '0');
     const hasLunchBreak = timerElement.getAttribute('data-has-lunch-break') === 'true';
 
     function parseTime(timeStr) {
@@ -295,7 +296,11 @@ function updateDynamicTimer() {
     }
 
     const workedMinutes = workedSeconds / APP_CONSTANTS.SECONDS_PER_MINUTE;
-    const saldoMinutes = workedMinutes - expectedDailyMinutes;
+    let saldoMinutes = workedMinutes - expectedDailyMinutes;
+    if (saldoMinutes > 0) {
+        // Only authorized extra time becomes positive balance.
+        saldoMinutes = Math.min(saldoMinutes, Math.max(0, authorizedExtraMinutes));
+    }
 
     // Update total worked display
     const h = Math.floor(workedSeconds / APP_CONSTANTS.SECONDS_PER_HOUR);

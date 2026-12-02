@@ -2,7 +2,7 @@ from sqlalchemy import Table, Column, Integer, String, Date, Time, ForeignKey, E
 from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import registry, relationship, composite
 from datetime import datetime, date
-from src.domain.model import User, DailyPonto, UserProfile, UserRole, Vacation, Holiday, WorkSchedule, PontoStatus, JourneyType, Notification, AuditLog, CorrectionRequest, ClockRequest, CompanySettings, ScheduleType, Attestation, Facultativo, AuthToken, AbsenceState, RateLimitEntry, Team, TeamTask, TaskChecklistItem, Accomplishment, Idea, IdeaVote, S5Audit, S5Item, WikiArticle, Kudos, TeamEvent
+from src.domain.model import User, DailyPonto, UserProfile, UserRole, Vacation, Holiday, WorkSchedule, PontoStatus, JourneyType, Notification, AuditLog, CorrectionRequest, ClockRequest, ExtraHoursRequest, CompanySettings, ScheduleType, Attestation, Facultativo, AuthToken, AbsenceState, RateLimitEntry, Team, TeamTask, TaskChecklistItem, Accomplishment, Idea, IdeaVote, S5Audit, S5Item, WikiArticle, Kudos, TeamEvent
 from src.config import (
         ATTESTATION_CID_COLUMN_LENGTH,
         AUDIT_ACTION_COLUMN_LENGTH,
@@ -289,6 +289,7 @@ daily_pontos = Table(
     Column("lunch_start_early_approved", Boolean, default=False),
     Column("lunch_start_early_excused", Boolean, default=False),
     Column("excused_minutes", Integer, default=0),
+    Column("authorized_extra_minutes", Integer, default=0),
     UniqueConstraint("user_id", "entry_date", name="unique_user_entry_date"),
 )
 
@@ -315,6 +316,22 @@ clock_requests = Table(
     Column("stage", String(CORRECTION_STAGE_COLUMN_LENGTH), nullable=True),
     Column("direction", String(20), nullable=True),
     Column("proposed_time", Time, nullable=True),
+    Column("reason", String(NOTES_COLUMN_LENGTH), nullable=True),
+    Column("status", String(CORRECTION_STATUS_COLUMN_LENGTH), default=CORRECTION_STATUS_PENDING),
+    Column("reviewer_notes", String(NOTES_COLUMN_LENGTH), nullable=True),
+    Column("created_at", DateTime, default=datetime.now),
+    Column("reviewed_at", DateTime, nullable=True),
+)
+
+extra_hours_requests = Table(
+    "extra_hours_requests",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("user_id", Integer, ForeignKey("users.id"), nullable=False),
+    Column("superior_id", Integer, ForeignKey("users.id"), nullable=False),
+    Column("entry_date", Date, nullable=False),
+    Column("requested_minutes", Integer, nullable=False, default=0),
+    Column("authorized_minutes", Integer, nullable=True),
     Column("reason", String(NOTES_COLUMN_LENGTH), nullable=True),
     Column("status", String(CORRECTION_STATUS_COLUMN_LENGTH), default=CORRECTION_STATUS_PENDING),
     Column("reviewer_notes", String(NOTES_COLUMN_LENGTH), nullable=True),
@@ -420,6 +437,8 @@ Index("ix_audit_logs_user_id", audit_logs.c.user_id)
 Index("ix_audit_logs_timestamp", audit_logs.c.timestamp)
 Index("ix_notifications_user_created", notifications.c.user_id, notifications.c.created_at)
 Index("ix_correction_requests_status", correction_requests.c.status)
+Index("ix_extra_hours_requests_status", extra_hours_requests.c.status)
+Index("ix_extra_hours_requests_user_date", extra_hours_requests.c.user_id, extra_hours_requests.c.entry_date)
 Index("ix_vacations_user_dates", vacations.c.user_id, vacations.c.start_date, vacations.c.end_date)
 Index("ix_attestations_user_dates", attestations.c.user_id, attestations.c.start_date, attestations.c.end_date)
 Index("ix_users_role", users.c.role)
@@ -464,6 +483,7 @@ def start_mappers():
         mapper_registry.map_imperatively(DailyPonto, daily_pontos, properties=_column_properties(daily_pontos.c.id, "ponto_id"))
         mapper_registry.map_imperatively(CorrectionRequest, correction_requests, properties=_column_properties(correction_requests.c.id, "request_id"))
         mapper_registry.map_imperatively(ClockRequest, clock_requests, properties=_column_properties(clock_requests.c.id, "request_id"))
+        mapper_registry.map_imperatively(ExtraHoursRequest, extra_hours_requests, properties=_column_properties(extra_hours_requests.c.id, "request_id"))
         mapper_registry.map_imperatively(Vacation, vacations, properties=_column_properties(vacations.c.id, "vacation_id"))
         mapper_registry.map_imperatively(Attestation, attestations, properties=_column_properties(attestations.c.id, "attestation_id"))
         mapper_registry.map_imperatively(Facultativo, facultativos, properties=_column_properties(facultativos.c.id, "facultativo_id"))

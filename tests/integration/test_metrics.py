@@ -85,13 +85,36 @@ def test_compute_period_metrics_counts_worked_and_balance(uow):
             lunch_end=time(13, 0),
             departure=time(18, 0),  # +1h overtime
             status=PontoStatus.ON_TIME,
+            authorized_extra_minutes=60,
         ))
         uow.commit()
         user = uow.users.get_user_by_id(emp)
         metrics = services.compute_period_metrics(user, date(2026, 5, 1), date(2026, 5, 31))
     assert metrics["worked_minutes"] == 540
+    assert metrics["authorized_extra_minutes"] == 60
     assert metrics["expected_minutes"] == 480
     assert metrics["balance_minutes"] == 60
+
+
+def test_compute_period_metrics_ignores_unauthorized_overtime(uow):
+    emp = _create_user(uow, "emp_met_unauth@test.com")
+    with uow:
+        user = uow.users.get_user_by_id(emp)
+        user.time_entries.append(DailyPonto(
+            user_id=emp,
+            entry_date=date(2026, 5, 6),
+            arrival=time(8, 0),
+            lunch_start=time(12, 0),
+            lunch_end=time(13, 0),
+            departure=time(19, 0),  # +2h overtime, none authorized
+            status=PontoStatus.ON_TIME,
+        ))
+        uow.commit()
+        user = uow.users.get_user_by_id(emp)
+        metrics = services.compute_period_metrics(user, date(2026, 5, 1), date(2026, 5, 31))
+    assert metrics["worked_minutes"] == 600
+    assert metrics["authorized_extra_minutes"] == 0
+    assert metrics["balance_minutes"] == 0
 
 
 def test_metrics_filters_by_employee(client, uow):

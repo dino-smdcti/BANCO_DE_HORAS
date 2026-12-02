@@ -125,6 +125,9 @@
                                 <a class="nav-link text-white d-flex align-items-center gap-1" href="{{ url_for('clock_requests_panel') }}">
                                     <i class="bi bi-chat-left-text"></i> <span>Justificativas de falta</span>
                                 </a>
+                                <a class="nav-link text-white d-flex align-items-center gap-1" href="{{ url_for('extra_hours_panel') }}">
+                                    <i class="bi bi-clock-history"></i> <span>Horas extras</span>
+                                </a>
                             {% endif %}
                             {% if current_user.role in ADMIN_ROLES %}
                                 <li class="nav-item dropdown">
@@ -177,6 +180,7 @@
                 {% if current_user.role in MANAGEMENT_ROLES %}
                     <a href="{{ url_for('management_panel') }}" title="Gestão"><i class="bi bi-people"></i></a>
                     <a href="{{ url_for('clock_requests_panel') }}" title="Justificativas de falta"><i class="bi bi-chat-left-text"></i></a>
+                    <a href="{{ url_for('extra_hours_panel') }}" title="Horas extras"><i class="bi bi-clock-history"></i></a>
                 {% endif %}
                 {% if current_user.role in ADMIN_ROLES %}
                     {% if WORKFORCE_ENABLED %}

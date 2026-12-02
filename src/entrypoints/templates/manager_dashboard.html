@@ -139,6 +139,71 @@
     </div>
 </div>
 
+<div class="card shadow border-success mb-4">
+    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#collapseExtraHours" aria-expanded="false" aria-controls="collapseExtraHours">
+        <h5 class="mb-0">Horas Extras Pendentes</h5>
+        <i class="bi bi-chevron-down"></i>
+    </div>
+    <div class="collapse" id="collapseExtraHours">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Funcionário</th>
+                            <th>Data</th>
+                            <th>Solicitado</th>
+                            <th>Motivo</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for e in pending_extra_hours %}
+                            <tr>
+                                <td>{{ e.requester }}</td>
+                                <td>{{ e.entry_date.strftime('%d/%m/%Y') }}</td>
+                                <td>{{ (e.requested_minutes // 60) }}h {{ (e.requested_minutes % 60) }}m</td>
+                                <td class="small">{{ e.reason or '—' }}</td>
+                                <td class="text-nowrap">
+                                    <form action="{{ url_for('review_extra_hours', request_id=e.id) }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="action" value="approve">
+                                        <button type="submit" class="btn btn-xs btn-success py-0" style="font-size: 0.7rem;">Aprovar</button>
+                                    </form>
+                                    <button type="button" class="btn btn-xs btn-outline-danger py-0" style="font-size: 0.7rem;" data-bs-toggle="modal" data-bs-target="#rejectExtraDash{{ e.id }}">Rejeitar</button>
+                                    <div class="modal fade" id="rejectExtraDash{{ e.id }}" tabindex="-1">
+                                        <div class="modal-dialog">
+                                            <form action="{{ url_for('review_extra_hours', request_id=e.id) }}" method="POST" class="modal-content">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <input type="hidden" name="action" value="reject">
+                                                <div class="modal-header">
+                                                    <h5 class="modal-title">Rejeitar horas extras</h5>
+                                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                                </div>
+                                                <div class="modal-body">
+                                                    <label class="form-label">Motivo da rejeição</label>
+                                                    <textarea name="reviewer_notes" class="form-control" rows="3" required></textarea>
+                                                </div>
+                                                <div class="modal-footer">
+                                                    <button type="submit" class="btn btn-danger">Rejeitar</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center py-3 text-muted small">Nenhuma solicitação de horas extras pendente.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
 {% if current_user.role in ADMIN_ROLES %}
 <!-- Holiday / Facultativo Modal -->
 <div class="modal fade" id="holidayModal" tabindex="-1">

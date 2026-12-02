@@ -8,7 +8,7 @@ from flask_login import current_user, login_required
 from src.entrypoints.forms import ProfileForm
 from src.entrypoints.web_helpers import INVALID_DATE, flash_redirect, get_maps_url, is_management_role, new_uow, parse_date, parse_date_arg, parse_time_arg
 from src.service_layer import services
-from src.config import ADMIN_ROLES, CLOCK_REQUEST_KIND_ATRASO, MINUTES_PER_HOUR, RECENT_ENTRIES_DEFAULT_COUNT, ROLE_EMPLOYEE, TIME_FORMAT
+from src.config import ADMIN_ROLES, CLOCK_REQUEST_KIND_ATRASO, CORRECTION_STATUS_APPROVED, MINUTES_PER_HOUR, RECENT_ENTRIES_DEFAULT_COUNT, ROLE_EMPLOYEE, TIME_FORMAT
 
 
 def register_routes(app):
@@ -19,6 +19,7 @@ def register_routes(app):
         app.add_url_rule("/submit-correction", "submit_correction", submit_correction, methods=["POST"])
         app.add_url_rule("/submit-justification", "submit_justification", submit_justification, methods=["POST"])
         app.add_url_rule("/clock-request", "clock_request", clock_request, methods=["POST"])
+        app.add_url_rule("/extra-hours", "extra_hours_request", extra_hours_request, methods=["POST"])
         app.add_url_rule("/notifications/read", "mark_notifications_read", mark_notifications_read, methods=["POST"])
         app.add_url_rule("/clock", "clock", clock, methods=["POST"])
         app.add_url_rule("/update-note", "update_note", update_note, methods=["POST"])
@@ -41,7 +42,8 @@ def dashboard():
                         return redirect(url_for("logout"))
                 uow.session.refresh(user)
                 clock_requests = services.list_clock_requests_for_user(uow, current_user.id)
-                return _render_dashboard(user, start_date_str, end_date_str, clock_requests)
+                extra_hours_requests = services.list_extra_hours_for_user(uow, current_user.id)
+                return _render_dashboard(user, start_date_str, end_date_str, clock_requests, extra_hours_requests)
 
 
 @login_required
@@ -118,6 +120,22 @@ def clock_request():
 
 
 @login_required
+def extra_hours_request():
+        try:
+                entry_date = parse_date_arg(request.form.get("entry_date"))
+                raw_hours = request.form.get("hours")
+                minutes = int(round(float(raw_hours) * 60)) if raw_hours else 0
+                uow = new_uow()
+                services.create_extra_hours_request(
+                        uow, current_user.id, entry_date, minutes, request.form.get("reason"),
+                )
+                flash("Solicitação de horas extras enviada ao seu superior.", "success")
+        except Exception as error:
+                return flash_redirect("dashboard", f"Erro ao solicitar horas extras: {str(error)}")
+        return redirect(url_for("dashboard"))
+
+
+@login_required
 def mark_notifications_read():
         uow = new_uow()
         services.mark_notifications_as_read(uow, current_user.id)
@@ -165,7 +183,7 @@ def download_report(user_id):
         return _send_report(user_id, start_date, end_date)
 
 
-def _render_dashboard(user, start_date_str, end_date_str, clock_requests):
+def _render_dashboard(user, start_date_str, end_date_str, clock_requests, extra_hours_requests=None):
         start_date = parse_date(start_date_str)
         end_date = parse_date(end_date_str)
         today_date = date.today()
@@ -173,6 +191,10 @@ def _render_dashboard(user, start_date_str, end_date_str, clock_requests):
         expected_daily = _expected_daily(user.work_schedule)
         calendar_year, calendar_month = _calendar_month(request.args.get("month"))
         calendar_grid, prev_month, next_month, month_label = _build_calendar(clock_requests, calendar_year, calendar_month)
+        authorized_extra_today = _authorized_extra_today(
+                ponto_hoje, extra_hours_requests or [], today_date,
+        )
+        saldo_dia = _saldo_dia(ponto_hoje, expected_daily, authorized_extra_today)
         return render_template(
                 "employee_dashboard.html",
                 recent_entries=_recent_entries(user, start_date, end_date),
@@ -181,7 +203,10 @@ def _render_dashboard(user, start_date_str, end_date_str, clock_requests):
                 maps_url=_maps_url(ponto_hoje),
                 filter_start_date=start_date_str,
                 filter_end_date=end_date_str,
-                saldo_dia=_saldo_dia(ponto_hoje, expected_daily),
+                saldo_dia=saldo_dia,
+                authorized_extra_today=authorized_extra_today,
+                unauthorized_extra=_unauthorized_extra(ponto_hoje, expected_daily, authorized_extra_today),
+                extra_hours_requests=extra_hours_requests or [],
                 expected_daily=expected_daily,
                 saldo_total=user.total_balance if user.work_schedule else 0,
                 worked_hoje=ponto_hoje.worked_minutes if ponto_hoje else 0,
@@ -371,10 +396,30 @@ def _expected_daily(schedule):
         return _minutes_between(schedule.expected_arrival, schedule.expected_lunch_start) + _minutes_between(schedule.expected_lunch_end, schedule.expected_departure)
 
 
-def _saldo_dia(ponto_hoje, expected_daily):
+def _saldo_dia(ponto_hoje, expected_daily, authorized_extra=0):
         if not ponto_hoje:
                 return 0
-        return ponto_hoje.worked_minutes - expected_daily
+        raw = ponto_hoje.worked_minutes - expected_daily
+        if raw > 0:
+                return min(raw, max(0, int(authorized_extra or 0)))
+        return raw
+
+
+def _authorized_extra_today(ponto_hoje, extra_hours_requests, today):
+        approved = sum(
+                max(0, int(request.authorized_minutes or 0))
+                for request in extra_hours_requests
+                if request.entry_date == today and request.status == CORRECTION_STATUS_APPROVED
+        )
+        on_ponto = max(0, int(getattr(ponto_hoje, "authorized_extra_minutes", 0) or 0)) if ponto_hoje else 0
+        return max(approved, on_ponto)
+
+
+def _unauthorized_extra(ponto_hoje, expected_daily, authorized_extra):
+        if not ponto_hoje:
+                return 0
+        raw = ponto_hoje.worked_minutes - expected_daily
+        return max(0, raw - max(0, int(authorized_extra or 0)))
 
 
 def _sched_data(schedule):

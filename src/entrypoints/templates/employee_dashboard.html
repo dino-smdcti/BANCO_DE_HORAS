@@ -270,6 +270,45 @@
                 <h6 class="small fw-bold mt-3">Justificativa de Falta/Atraso</h6>
                 <p class="small text-muted mb-2">Vai faltar, chegar atrasado ou sair mais cedo? Justifique antecipadamente para aprovação do superior.</p>
                 <button class="btn btn-xs btn-warning py-0 text-dark" onclick="new bootstrap.Modal(document.getElementById('clockRequestModal')).show()">Justificar falta ou atraso</button>
+
+                <h6 class="small fw-bold mt-3">Horas Extras</h6>
+                <p class="small text-muted mb-2">Tempo trabalhado após a jornada só entra no saldo quando autorizado pelo gestor.</p>
+                <button class="btn btn-xs btn-success py-0" onclick="new bootstrap.Modal(document.getElementById('extraHoursModal')).show()">Solicitar Horas Extras</button>
+                {% if extra_hours_requests %}
+                <div class="table-responsive mt-2">
+                    <table class="table table-sm table-borderless align-middle mb-0">
+                        <thead>
+                            <tr class="small text-muted">
+                                <th>Data</th>
+                                <th>Minutos</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for r in extra_hours_requests[:5] %}
+                            <tr class="small">
+                                <td>{{ r.entry_date.strftime('%d/%m/%Y') }}</td>
+                                <td>
+                                    {{ r.requested_minutes }} min
+                                    {% if r.status == 'approved' and r.authorized_minutes is not none %}
+                                    <span class="text-success">({{ r.authorized_minutes }} autorizados)</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if r.status == 'approved' %}
+                                    <span class="badge bg-success">aprovada</span>
+                                    {% elif r.status == 'rejected' %}
+                                    <span class="badge bg-danger">rejeitada</span>
+                                    {% else %}
+                                    <span class="badge bg-warning text-dark">pendente</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -333,9 +372,26 @@
                             data-lunch-end="{{ ponto_hoje.lunch_end.strftime('%H:%M:%S') if ponto_hoje and ponto_hoje.lunch_end else '' }}"
                             data-departure="{{ ponto_hoje.departure.strftime('%H:%M:%S') if ponto_hoje and ponto_hoje.departure else '' }}"
                             data-expected-daily="{{ expected_daily }}"
+                            data-authorized-extra-minutes="{{ authorized_extra_today }}"
                             data-has-lunch-break="{{ 'true' if not ponto_hoje or ponto_hoje.has_lunch_break else 'false' }}">
                             {{ '+' if saldo_dia >= 0 else '-' }}{{ (saldo_dia|abs // MINUTES_PER_HOUR) }}h {{ (saldo_dia|abs % MINUTES_PER_HOUR) }}m
                         </h3>
+                        {% if authorized_extra_today > 0 %}
+                        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                            <i class="bi bi-patch-check"></i> {{ (authorized_extra_today // MINUTES_PER_HOUR) }}h {{ (authorized_extra_today % MINUTES_PER_HOUR) }}m extras autorizadas hoje
+                        </span>
+                        {% endif %}
+                        {% if unauthorized_extra > 0 %}
+                        <div class="alert alert-warning py-1 px-2 mt-2 mb-0 small">
+                            <i class="bi bi-exclamation-triangle"></i>
+                            {{ (unauthorized_extra // MINUTES_PER_HOUR) }}h {{ (unauthorized_extra % MINUTES_PER_HOUR) }}m após a jornada ainda não autorizadas. Esse tempo não entra no saldo.
+                            <button type="button" class="btn btn-link btn-sm p-0 align-baseline" onclick="new bootstrap.Modal(document.getElementById('extraHoursModal')).show()">Solicitar autorização</button>
+                        </div>
+                        {% endif %}
+                        <button type="button" class="btn btn-sm btn-outline-success mt-2"
+                                onclick="new bootstrap.Modal(document.getElementById('extraHoursModal')).show()">
+                            <i class="bi bi-clock-history"></i> Solicitar horas extras
+                        </button>
                     </div>
                 </div>
             </div>
@@ -430,6 +486,40 @@
                 </div>
                 <div class="modal-footer">
                     <button type="submit" class="btn btn-warning text-dark w-100">Enviar para Aprovação</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal de Horas Extras -->
+    <div class="modal fade" id="extraHoursModal" tabindex="-1">
+        <div class="modal-dialog">
+            <form action="{{ url_for('extra_hours_request') }}" method="POST" class="modal-content">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-clock-history"></i> Solicitar Horas Extras</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">
+                        Informe o dia e quantas horas extras devem ser consideradas no banco de horas.
+                        O tempo após a jornada só entra no saldo depois da aprovação do gestor.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label small">Data</label>
+                        <input type="date" name="entry_date" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small">Horas extras (em horas)</label>
+                        <input type="number" name="hours" class="form-control" step="0.5" min="0.5" max="24" placeholder="Ex.: 1.5" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small">Motivo / justificativa</label>
+                        <textarea name="reason" class="form-control" rows="3" required placeholder="Explique por que as horas extras foram necessárias..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-success w-100">Enviar para Aprovação</button>
                 </div>
             </form>
         </div>

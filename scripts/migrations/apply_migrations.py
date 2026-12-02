@@ -89,6 +89,11 @@ BASE_MIGRATIONS = [
     "ALTER TABLE clock_requests ALTER COLUMN stage DROP NOT NULL;",
     "ALTER TABLE clock_requests ALTER COLUMN direction DROP NOT NULL;",
     "ALTER TABLE clock_requests ALTER COLUMN proposed_time DROP NOT NULL;",
+
+    # Extra-hours authorization: positive balance is capped by the minutes a
+    # manager authorized for each day. The extra_hours_requests table itself is
+    # created by metadata.create_all.
+    "ALTER TABLE daily_pontos ADD COLUMN IF NOT EXISTS authorized_extra_minutes INTEGER NOT NULL DEFAULT 0;",
 ]
 
 

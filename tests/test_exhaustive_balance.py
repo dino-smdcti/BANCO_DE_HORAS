@@ -42,7 +42,9 @@ class TestExhaustiveBalance(unittest.TestCase):
             ponto.lunch_start = lunch_start
             ponto.lunch_end = lunch_end
             ponto.has_lunch_break = has_lunch
-            
+            # Positive overtime only counts when authorized for the day.
+            ponto.authorized_extra_minutes = max(expected_bal, 0)
+
             user.time_entries.append(ponto)
             # Logic check
             actual_worked = ponto.worked_minutes

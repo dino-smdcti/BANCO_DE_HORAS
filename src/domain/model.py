@@ -335,6 +335,7 @@ class DailyPonto:
         has_lunch_break: bool = True
         ponto_id: Optional[int] = None
         excused_minutes: int = 0
+        authorized_extra_minutes: int = 0
 
         arrival_late: bool = False
         lunch_start_late: bool = False
@@ -432,6 +433,28 @@ class ClockRequest:
         proposed_time: Optional[time] = None
         reason: Optional[str] = None
         status: str = "pending"
+        reviewer_notes: Optional[str] = None
+        created_at: datetime = field(default_factory=datetime.now)
+        reviewed_at: Optional[datetime] = None
+        request_id: Optional[int] = None
+
+
+@dataclass
+class ExtraHoursRequest:
+        """A request to authorize extra hours worked on a given day.
+
+        The employee asks their superior for a number of extra minutes; once the
+        request is approved (``authorized_minutes`` is set), only that amount can
+        turn into positive balance for that day. Managers may also grant the
+        authorization directly, which creates an already-approved request.
+        """
+        user_id: int
+        superior_id: int
+        entry_date: date
+        requested_minutes: int
+        reason: Optional[str] = None
+        status: str = "pending"
+        authorized_minutes: Optional[int] = None
         reviewer_notes: Optional[str] = None
         created_at: datetime = field(default_factory=datetime.now)
         reviewed_at: Optional[datetime] = None
@@ -690,9 +713,20 @@ def _entry_balance(ponto, target_minutes: int, schedule) -> int:
                 return _missing_balance(ponto, target_minutes)
         if ponto.status in (PontoStatus.DISMISSED, PontoStatus.JUSTIFIED):
                 if ponto.excused_minutes:
-                        return _worked_minutes_for_balance(ponto, schedule) + ponto.excused_minutes - target_minutes
+                        return _clamp_authorized_extra(
+                                _worked_minutes_for_balance(ponto, schedule) + ponto.excused_minutes - target_minutes,
+                                ponto,
+                        )
                 return 0
-        return _worked_for_balance(ponto, schedule) - target_minutes
+        return _clamp_authorized_extra(_worked_for_balance(ponto, schedule) - target_minutes, ponto)
+
+
+def _clamp_authorized_extra(balance: int, ponto) -> int:
+        """Positive balance only counts up to the minutes authorized for the day."""
+        if balance <= 0:
+                return balance
+        authorized = max(0, int(getattr(ponto, "authorized_extra_minutes", 0) or 0))
+        return min(balance, authorized)
 
 
 def _missing_balance(ponto, target_minutes):

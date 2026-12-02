@@ -111,6 +111,7 @@
                             <th>Fim de Jornada</th>
                             <th>Loc.</th>
                             <th>Status</th>
+                            <th>Extras</th>
                             <th>Ações</th>
                         </tr>
                     </thead>
@@ -249,6 +250,20 @@
                                     {% endfor %}
                                 </td>
                                 <td>
+                                    {% if p.authorized_extra_minutes %}
+                                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
+                                        {{ (p.authorized_extra_minutes // 60) }}h {{ (p.authorized_extra_minutes % 60) }}m
+                                    </span>
+                                    {% else %}
+                                    <span class="text-muted">—</span>
+                                    {% endif %}
+                                    <button type="button" class="btn btn-sm btn-outline-success btn-compact ms-1"
+                                            onclick="openExtraHoursModal('{{ p.entry_date }}', {{ p.authorized_extra_minutes or 0 }})"
+                                            title="Autorizar horas extras">
+                                        <i class="bi bi-clock-history"></i>
+                                    </button>
+                                </td>
+                                <td>
                                     <button type="button" class="btn btn-sm btn-danger btn-compact" 
                                             onclick="confirmDeletePonto('{{ employee.user_id }}', '{{ p.entry_date }}')">
                                         Excluir
@@ -283,6 +298,38 @@
 {% endblock %}
 
 {% block extra_modals %}
+<!-- Extra Hours Authorization Modal -->
+<div class="modal fade" id="authorizeExtraHoursModal" tabindex="-1">
+    <div class="modal-dialog">
+        <form action="{{ url_for('authorize_extra_hours', employee_id=employee.user_id) }}" method="POST" class="modal-content">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="entry_date" id="extra_hours_entry_date">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-clock-history"></i> Autorizar Horas Extras</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted">
+                    O tempo após a jornada só entra no banco de horas até o total autorizado.
+                    Cada autorização é somada ao que já foi liberado para o dia.
+                </p>
+                <p class="small">Já autorizado neste dia: <strong id="extra_hours_current">0h 00m</strong></p>
+                <div class="mb-3">
+                    <label class="form-label small">Autorizar mais (horas)</label>
+                    <input type="number" name="hours" id="extra_hours_amount" class="form-control" step="0.5" min="0.5" max="24" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small">Motivo / observação</label>
+                    <textarea name="reason" class="form-control" rows="3" placeholder="Ex.: demanda urgente autorizada pelo gestor."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="submit" class="btn btn-success">Autorizar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Review Anomaly Modal -->
 <div class="modal fade" id="reviewBadgeModal" tabindex="-1">
     <div class="modal-dialog">
@@ -641,6 +688,15 @@ function openManagerNoteModal(entryDate, noteText) {
     const modalEl = document.getElementById('editManagerNoteModal');
     document.getElementById('manager_note_entry_date').value = entryDate;
     document.getElementById('manager_note_edit_text').value = noteText;
+    new bootstrap.Modal(modalEl).show();
+}
+
+function openExtraHoursModal(entryDate, currentMinutes) {
+    const modalEl = document.getElementById('authorizeExtraHoursModal');
+    document.getElementById('extra_hours_entry_date').value = entryDate;
+    const minutes = parseInt(currentMinutes || '0', 10);
+    document.getElementById('extra_hours_current').innerText = `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+    document.getElementById('extra_hours_amount').value = '';
     new bootstrap.Modal(modalEl).show();
 }
 

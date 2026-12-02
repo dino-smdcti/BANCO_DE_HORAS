@@ -80,6 +80,7 @@
                     <th>Matrícula</th>
                     <th>Equipe</th>
                     <th class="text-center">Trabalhadas</th>
+                    <th class="text-center">Extras Autorizadas</th>
                     <th class="text-center">Esperadas</th>
                     <th class="text-center">Faltantes</th>
                     <th class="text-center">Concedidas</th>
@@ -93,6 +94,7 @@
                     <td>{{ row.registration }}</td>
                     <td>{{ row.team_name }}</td>
                     <td class="text-center">{{ row.worked }}</td>
+                    <td class="text-center">{{ row.authorized }}</td>
                     <td class="text-center">{{ row.expected }}</td>
                     <td class="text-center text-danger">{{ row.missed }}</td>
                     <td class="text-center text-success">{{ row.conceded }}</td>
@@ -100,7 +102,7 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="8" class="text-center py-4 text-muted">Nenhum funcionário encontrado para os filtros selecionados.</td>
+                    <td colspan="9" class="text-center py-4 text-muted">Nenhum funcionário encontrado para os filtros selecionados.</td>
                 </tr>
                 {% endfor %}
             </tbody>

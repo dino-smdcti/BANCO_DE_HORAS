@@ -342,6 +342,10 @@ CORRECTION_STATUS_REJECTED = "rejected"
 CLOCK_REQUEST_KIND_FALTA = "falta"
 CLOCK_REQUEST_KIND_ATRASO = "atraso"
 
+# Extra-hours authorization: a day can only add positive balance up to the
+# minutes a manager explicitly authorized for it.
+EXTRA_HOURS_MAX_MINUTES = 24 * 60
+
 # Workforce task statuses — these double as the kanban board stages.
 TASK_STATUS_BACKLOG = "backlog"
 TASK_STATUS_FOCUS_WEEK = "focus_week"
