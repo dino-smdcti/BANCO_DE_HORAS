@@ -7,7 +7,7 @@ from markupsafe import Markup
 
 from flask import flash, redirect, url_for
 
-from src.config import DATE_FORMAT, MANAGEMENT_ROLES, MAPS_EMBED_URL, TIME_FORMAT
+from src.config import DATE_FORMAT, MANAGEMENT_ROLES, MAPS_EMBED_URL, MONTH_FORMAT, TIME_FORMAT
 
 MANAGEMENT_ROLES = MANAGEMENT_ROLES
 INVALID_DATE = object()
@@ -125,6 +125,13 @@ def parse_date_arg(value):
         lenient ``parse_date``.
         """
         return datetime.strptime(value, DATE_FORMAT).date()
+
+
+def parse_month_arg(value):
+        """Parse a ``YYYY-MM`` string into the first day of that month."""
+        if not value:
+                raise ValueError("Informe um mês válido.")
+        return datetime.strptime(value, MONTH_FORMAT).date().replace(day=1)
 
 
 def parse_time_arg(value):

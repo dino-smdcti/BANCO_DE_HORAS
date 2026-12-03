@@ -12,7 +12,14 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from src.domain.model import PontoStatus, User, UserRole
+from src.domain.model import (
+        PontoStatus,
+        User,
+        UserRole,
+        approved_extra_minutes_for_month,
+        effective_month_balance,
+        entry_balance_minutes,
+)
 from src.service_layer.unit_of_work import AbstractUnitOfWork
 
 _CLOCKING_ROLES = (UserRole.EMPLOYEE, UserRole.MANAGER, UserRole.GESTOR)
@@ -35,6 +42,7 @@ def compute_period_metrics(user: User, start_date: date, end_date: date) -> dict
 
         target = schedule.daily_target_minutes()
         profile = user.profile
+        raw_by_month = {}
 
         for ponto in user.time_entries:
                 day = ponto.entry_date
@@ -49,13 +57,14 @@ def compute_period_metrics(user: User, start_date: date, end_date: date) -> dict
 
                 metrics["days_counted"] += 1
                 metrics["expected_minutes"] += target
+                key = (day.year, day.month)
+                raw_by_month[key] = raw_by_month.get(key, 0) + entry_balance_minutes(ponto, user)
 
                 if ponto.status in (PontoStatus.MISSING, PontoStatus.REJECTED):
                         if ponto.status == PontoStatus.MISSING and (ponto.missing_approved or ponto.missing_excused):
                                 metrics["conceded_minutes"] += target
                         else:
                                 metrics["missed_minutes"] += target
-                                metrics["balance_minutes"] -= target
                         continue
 
                 if ponto.status in (PontoStatus.DISMISSED, PontoStatus.JUSTIFIED):
@@ -65,12 +74,12 @@ def compute_period_metrics(user: User, start_date: date, end_date: date) -> dict
                 excused = _has_excused_anomaly(ponto)
                 day_worked = ponto.get_predicted_worked_minutes(schedule) if excused else ponto.worked_minutes
                 metrics["worked_minutes"] += day_worked
-                authorized = max(0, int(getattr(ponto, "authorized_extra_minutes", 0) or 0))
-                metrics["authorized_extra_minutes"] += authorized
-                day_balance = day_worked - target
-                if day_balance > 0:
-                        day_balance = min(day_balance, authorized)
-                metrics["balance_minutes"] += day_balance
+
+        for (year, month), raw in raw_by_month.items():
+                metrics["balance_minutes"] += effective_month_balance(user, year, month, raw)
+                approved = approved_extra_minutes_for_month(user, year, month)
+                if approved:
+                        metrics["authorized_extra_minutes"] += min(approved, max(raw, 0))
 
         return metrics
 

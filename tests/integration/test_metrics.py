@@ -6,7 +6,7 @@ from unittest.mock import patch
 from src.entrypoints.flask_app import app
 from src.service_layer.unit_of_work import SqlAlchemyUnitOfWork
 from src.service_layer import services
-from src.domain.model import DailyPonto, PontoStatus, Team, User
+from src.domain.model import DailyPonto, ExtraHoursRequest, PontoStatus, Team, User
 from werkzeug.security import generate_password_hash
 
 
@@ -85,7 +85,14 @@ def test_compute_period_metrics_counts_worked_and_balance(uow):
             lunch_end=time(13, 0),
             departure=time(18, 0),  # +1h overtime
             status=PontoStatus.ON_TIME,
-            authorized_extra_minutes=60,
+        ))
+        user.extra_hours_requests.append(ExtraHoursRequest(
+            user_id=emp,
+            superior_id=emp,
+            entry_date=date(2026, 5, 31),
+            requested_minutes=60,
+            authorized_minutes=60,
+            status="approved",
         ))
         uow.commit()
         user = uow.users.get_user_by_id(emp)
@@ -96,7 +103,7 @@ def test_compute_period_metrics_counts_worked_and_balance(uow):
     assert metrics["balance_minutes"] == 60
 
 
-def test_compute_period_metrics_ignores_unauthorized_overtime(uow):
+def test_compute_period_metrics_ignores_unapproved_month_excess(uow):
     emp = _create_user(uow, "emp_met_unauth@test.com")
     with uow:
         user = uow.users.get_user_by_id(emp)

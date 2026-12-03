@@ -69,6 +69,89 @@
     }
 </style>
 
+<div class="card shadow mb-4 border-success">
+    <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Fechamento Mensal de Horas Extras</h5>
+        <span class="badge bg-light text-success">saldo positivo precisa de aprovação</span>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted mb-3">
+            As horas após a jornada entram no saldo do mês. Ao fechar o mês, o saldo positivo só permanece
+            no banco de horas se for aprovado. Meses com saldo negativo são mantidos integralmente.
+        </p>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Mês</th>
+                        <th>Saldo bruto</th>
+                        <th>Aprovado</th>
+                        <th>Saldo no banco</th>
+                        <th>Status</th>
+                        <th class="text-end">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in month_summaries.values() %}
+                    <tr>
+                        <td class="fw-bold">{{ '%02d/%d'|format(m.month, m.year) }}</td>
+                        <td class="{{ 'text-success' if m.raw_minutes >= 0 else 'text-danger' }}">
+                            {{ '+' if m.raw_minutes >= 0 else '-' }}{{ (m.raw_minutes|abs // 60) }}h {{ (m.raw_minutes|abs % 60) }}m
+                        </td>
+                        <td>
+                            {% if m.approved_minutes %}
+                            <span class="badge bg-success">{{ (m.approved_minutes // 60) }}h {{ (m.approved_minutes % 60) }}m</span>
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="{{ 'text-success' if m.effective_minutes >= 0 else 'text-danger' }} fw-bold">
+                            {{ '+' if m.effective_minutes >= 0 else '-' }}{{ (m.effective_minutes|abs // 60) }}h {{ (m.effective_minutes|abs % 60) }}m
+                        </td>
+                        <td>
+                            {% if m.status == 'approved' %}
+                            <span class="badge bg-success">aprovado</span>
+                            {% elif m.status == 'pending' %}
+                            <span class="badge bg-warning text-dark">em análise</span>
+                            {% elif m.status == 'rejected' %}
+                            <span class="badge bg-danger">rejeitado</span>
+                            {% elif m.status == 'unapproved' %}
+                            <span class="badge bg-warning text-dark">sem aprovação</span>
+                            {% elif m.status == 'debit' %}
+                            <span class="badge bg-danger">saldo negativo</span>
+                            {% elif m.status == 'open' %}
+                            <span class="badge bg-info text-dark">mês em aberto</span>
+                            {% else %}
+                            <span class="badge bg-secondary">sem extras</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end text-nowrap">
+                            {% if m.status in ('unapproved', 'pending', 'rejected') and m.raw_minutes > 0 %}
+                            <button type="button" class="btn btn-sm btn-success"
+                                    onclick="openExtraHoursModal('{{ '%04d-%02d'|format(m.year, m.month) }}', {{ m.raw_minutes }})">
+                                <i class="bi bi-check2-square"></i> Autorizar mês
+                            </button>
+                            {% elif m.status == 'approved' and m.approved_minutes < m.raw_minutes %}
+                            <button type="button" class="btn btn-sm btn-outline-success"
+                                    onclick="openExtraHoursModal('{{ '%04d-%02d'|format(m.year, m.month) }}', {{ m.raw_minutes }})">
+                                <i class="bi bi-plus-lg"></i> Completar
+                            </button>
+                            {% else %}
+                            <span class="text-muted small">—</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center py-3 text-muted small">Nenhum mês fechado com registros.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
 <div class="card shadow mb-4">
     <div class="card-header card-header-sticky d-flex justify-content-between align-items-center">
         <h5 class="mb-0">Registros de Ponto</h5>
@@ -111,7 +194,6 @@
                             <th>Fim de Jornada</th>
                             <th>Loc.</th>
                             <th>Status</th>
-                            <th>Extras</th>
                             <th>Ações</th>
                         </tr>
                     </thead>
@@ -250,20 +332,6 @@
                                     {% endfor %}
                                 </td>
                                 <td>
-                                    {% if p.authorized_extra_minutes %}
-                                    <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">
-                                        {{ (p.authorized_extra_minutes // 60) }}h {{ (p.authorized_extra_minutes % 60) }}m
-                                    </span>
-                                    {% else %}
-                                    <span class="text-muted">—</span>
-                                    {% endif %}
-                                    <button type="button" class="btn btn-sm btn-outline-success btn-compact ms-1"
-                                            onclick="openExtraHoursModal('{{ p.entry_date }}', {{ p.authorized_extra_minutes or 0 }})"
-                                            title="Autorizar horas extras">
-                                        <i class="bi bi-clock-history"></i>
-                                    </button>
-                                </td>
-                                <td>
                                     <button type="button" class="btn btn-sm btn-danger btn-compact" 
                                             onclick="confirmDeletePonto('{{ employee.user_id }}', '{{ p.entry_date }}')">
                                         Excluir
@@ -298,25 +366,26 @@
 {% endblock %}
 
 {% block extra_modals %}
-<!-- Extra Hours Authorization Modal -->
+<!-- Monthly Extra Hours Authorization Modal -->
 <div class="modal fade" id="authorizeExtraHoursModal" tabindex="-1">
     <div class="modal-dialog">
         <form action="{{ url_for('authorize_extra_hours', employee_id=employee.user_id) }}" method="POST" class="modal-content">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="entry_date" id="extra_hours_entry_date">
+            <input type="hidden" name="month" id="extra_hours_month">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-clock-history"></i> Autorizar Horas Extras</h5>
+                <h5 class="modal-title"><i class="bi bi-calendar-check"></i> Autorizar Saldo Mensal</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <p class="small text-muted">
-                    O tempo após a jornada só entra no banco de horas até o total autorizado.
-                    Cada autorização é somada ao que já foi liberado para o dia.
+                    Aprovar libera o saldo positivo do mês no banco de horas. Deixe o campo em branco para
+                    autorizar o saldo total do mês.
                 </p>
-                <p class="small">Já autorizado neste dia: <strong id="extra_hours_current">0h 00m</strong></p>
+                <p class="small">Saldo positivo do mês: <strong id="extra_hours_current">0h 00m</strong></p>
                 <div class="mb-3">
-                    <label class="form-label small">Autorizar mais (horas)</label>
-                    <input type="number" name="hours" id="extra_hours_amount" class="form-control" step="0.5" min="0.5" max="24" required>
+                    <label class="form-label small">Autorizar (horas)</label>
+                    <input type="number" name="hours" id="extra_hours_amount" class="form-control" step="0.5" min="0.5" max="744" placeholder="Saldo total do mês">
+                    <div class="form-text">Opcional. Sem valor, autoriza todo o saldo positivo calculado.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small">Motivo / observação</label>
@@ -691,9 +760,9 @@ function openManagerNoteModal(entryDate, noteText) {
     new bootstrap.Modal(modalEl).show();
 }
 
-function openExtraHoursModal(entryDate, currentMinutes) {
+function openExtraHoursModal(month, currentMinutes) {
     const modalEl = document.getElementById('authorizeExtraHoursModal');
-    document.getElementById('extra_hours_entry_date').value = entryDate;
+    document.getElementById('extra_hours_month').value = month;
     const minutes = parseInt(currentMinutes || '0', 10);
     document.getElementById('extra_hours_current').innerText = `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
     document.getElementById('extra_hours_amount').value = '';

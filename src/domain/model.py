@@ -2,10 +2,14 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Optional
 from enum import Enum
+import calendar
 import re
 
 from src.config import (
         ANOMALY_STAGE_FLAGS,
+        CORRECTION_STATUS_APPROVED,
+        CORRECTION_STATUS_PENDING,
+        CORRECTION_STATUS_REJECTED,
         DEFAULT_ANALYSIS_START_DATE,
         LAST_WORKDAY_WEEKDAY,
         MANAGER_NOTES_VACATION,
@@ -335,7 +339,6 @@ class DailyPonto:
         has_lunch_break: bool = True
         ponto_id: Optional[int] = None
         excused_minutes: int = 0
-        authorized_extra_minutes: int = 0
 
         arrival_late: bool = False
         lunch_start_late: bool = False
@@ -441,12 +444,14 @@ class ClockRequest:
 
 @dataclass
 class ExtraHoursRequest:
-        """A request to authorize extra hours worked on a given day.
+        """A request to approve the positive balance of a closed month.
 
-        The employee asks their superior for a number of extra minutes; once the
-        request is approved (``authorized_minutes`` is set), only that amount can
-        turn into positive balance for that day. Managers may also grant the
-        authorization directly, which creates an already-approved request.
+        Overtime is recorded normally during the month. When the month closes,
+        the positive balance (excess) must be approved by a superior before it
+        stays in the bank of hours. ``entry_date`` stores the month's last day as
+        its reference date, so the balance math can group the request by
+        ``(entry_date.year, entry_date.month)``. A rejected request leaves the
+        month's excess out of the accumulated balance.
         """
         user_id: int
         superior_id: int
@@ -459,6 +464,18 @@ class ExtraHoursRequest:
         created_at: datetime = field(default_factory=datetime.now)
         reviewed_at: Optional[datetime] = None
         request_id: Optional[int] = None
+
+        @property
+        def period_start(self) -> date:
+                return date(self.entry_date.year, self.entry_date.month, 1)
+
+        @property
+        def period_end(self) -> date:
+                return month_bounds(self.entry_date)[1]
+
+        @property
+        def period_label(self) -> str:
+                return self.entry_date.strftime("%m/%Y")
 
 
 @dataclass
@@ -514,6 +531,7 @@ class User:
                 self.vacations = []
                 self.attestations = []
                 self.notifications = []
+                self.extra_hours_requests = []
 
         @property
         def is_profile_complete(self) -> bool:
@@ -687,11 +705,123 @@ def _is_birthday_vacation(profile, target_date: date) -> bool:
         return False
 
 
+def month_bounds(reference: date):
+        """Return the first and last calendar day of ``reference``'s month."""
+        last_day = calendar.monthrange(reference.year, reference.month)[1]
+        return date(reference.year, reference.month, 1), date(reference.year, reference.month, last_day)
+
+
 def _total_balance(user):
+        """Accumulated balance with month-end approval applied.
+
+        Negative months always carry over in full. Positive months only carry the
+        approved excess once the month has closed; the current month is shown as
+        an open balance until its own closing review.
+        """
         if not user.work_schedule:
                 return 0
+        today = date.today()
+        by_month = {}
+        for ponto in _countable_entries(user, today):
+                key = (ponto.entry_date.year, ponto.entry_date.month)
+                by_month[key] = by_month.get(key, 0) + entry_balance_minutes(ponto, user)
+        return sum(effective_month_balance(user, year, month, raw, today) for (year, month), raw in by_month.items())
+
+
+def month_raw_balance(user, year: int, month: int, today: Optional[date] = None) -> int:
+        """Sum the raw daily balances of a month, before any approval cap."""
+        if not user.work_schedule:
+                return 0
+        today = today or date.today()
+        return sum(
+                entry_balance_minutes(ponto, user)
+                for ponto in _countable_entries(user, today)
+                if ponto.entry_date.year == year and ponto.entry_date.month == month
+        )
+
+
+def entry_balance_minutes(ponto, user) -> int:
+        """Raw balance of a single entry (positive overtime included)."""
         target = user.work_schedule.daily_target_minutes()
-        return sum(_entry_balance(p, target, user.work_schedule) for p in _countable_entries(user, date.today()))
+        return _entry_balance(ponto, target, user.work_schedule)
+
+
+def approved_extra_minutes_for_month(user, year: int, month: int) -> Optional[int]:
+        """Approved excess for a month, or ``None`` when no approval exists."""
+        approved = [
+                max(0, int(request.authorized_minutes or 0))
+                for request in getattr(user, "extra_hours_requests", [])
+                if request.status == CORRECTION_STATUS_APPROVED
+                and request.entry_date.year == year
+                and request.entry_date.month == month
+        ]
+        return sum(approved) if approved else None
+
+
+def effective_month_balance(user, year: int, month: int, raw: Optional[int] = None, today: Optional[date] = None) -> int:
+        """Apply the month-end rule to a month's raw balance.
+
+        A positive balance is only kept up to the approved minutes after the
+        month closes. The current month stays visible as an open balance; a
+        negative balance is never capped.
+        """
+        if raw is None:
+                raw = month_raw_balance(user, year, month, today)
+        if raw <= 0:
+                return raw
+        approved = approved_extra_minutes_for_month(user, year, month)
+        if approved is not None:
+                return min(raw, approved)
+        today = today or date.today()
+        if (year, month) >= (today.year, today.month):
+                return raw
+        return 0
+
+
+def monthly_balance_summary(user, today: Optional[date] = None):
+        """Per-month raw/approved/effective balances, newest month first."""
+        if not user.work_schedule:
+                return []
+        today = today or date.today()
+        raw_by_month = {}
+        for ponto in _countable_entries(user, today):
+                key = (ponto.entry_date.year, ponto.entry_date.month)
+                raw_by_month[key] = raw_by_month.get(key, 0) + entry_balance_minutes(ponto, user)
+
+        summary = []
+        for (year, month), raw in sorted(raw_by_month.items(), reverse=True):
+                requests = [
+                        request for request in getattr(user, "extra_hours_requests", [])
+                        if request.entry_date.year == year and request.entry_date.month == month
+                ]
+                approved = approved_extra_minutes_for_month(user, year, month)
+                latest = max(requests, key=lambda request: request.created_at or datetime.min) if requests else None
+                if raw < 0:
+                        status = "debit"
+                elif raw == 0:
+                        status = "neutral"
+                elif approved is not None:
+                        status = "approved"
+                elif latest and latest.status == CORRECTION_STATUS_PENDING:
+                        status = "pending"
+                elif latest and latest.status == CORRECTION_STATUS_REJECTED:
+                        status = "rejected"
+                elif (year, month) < (today.year, today.month):
+                        status = "unapproved"
+                else:
+                        status = "open"
+                summary.append({
+                        "year": year,
+                        "month": month,
+                        "period_start": date(year, month, 1),
+                        "period_end": month_bounds(date(year, month, 1))[1],
+                        "raw_minutes": raw,
+                        "approved_minutes": approved or 0,
+                        "effective_minutes": effective_month_balance(user, year, month, raw, today),
+                        "status": status,
+                        "request_id": latest.request_id if latest else None,
+                })
+        return summary
 
 
 def _countable_entries(user, today):
@@ -713,20 +843,9 @@ def _entry_balance(ponto, target_minutes: int, schedule) -> int:
                 return _missing_balance(ponto, target_minutes)
         if ponto.status in (PontoStatus.DISMISSED, PontoStatus.JUSTIFIED):
                 if ponto.excused_minutes:
-                        return _clamp_authorized_extra(
-                                _worked_minutes_for_balance(ponto, schedule) + ponto.excused_minutes - target_minutes,
-                                ponto,
-                        )
+                        return _worked_minutes_for_balance(ponto, schedule) + ponto.excused_minutes - target_minutes
                 return 0
-        return _clamp_authorized_extra(_worked_for_balance(ponto, schedule) - target_minutes, ponto)
-
-
-def _clamp_authorized_extra(balance: int, ponto) -> int:
-        """Positive balance only counts up to the minutes authorized for the day."""
-        if balance <= 0:
-                return balance
-        authorized = max(0, int(getattr(ponto, "authorized_extra_minutes", 0) or 0))
-        return min(balance, authorized)
+        return _worked_for_balance(ponto, schedule) - target_minutes
 
 
 def _missing_balance(ponto, target_minutes):

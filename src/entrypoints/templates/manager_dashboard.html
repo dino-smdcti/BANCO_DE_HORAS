@@ -151,8 +151,8 @@
                     <thead>
                         <tr>
                             <th>Funcionário</th>
-                            <th>Data</th>
-                            <th>Solicitado</th>
+                            <th>Mês</th>
+                            <th>Saldo do mês</th>
                             <th>Motivo</th>
                             <th>Ações</th>
                         </tr>
@@ -161,7 +161,7 @@
                         {% for e in pending_extra_hours %}
                             <tr>
                                 <td>{{ e.requester }}</td>
-                                <td>{{ e.entry_date.strftime('%d/%m/%Y') }}</td>
+                                <td>{{ e.period_label }}</td>
                                 <td>{{ (e.requested_minutes // 60) }}h {{ (e.requested_minutes % 60) }}m</td>
                                 <td class="small">{{ e.reason or '—' }}</td>
                                 <td class="text-nowrap">

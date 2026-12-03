@@ -1,6 +1,20 @@
 
+import calendar
 from datetime import date, time
-from src.domain.model import DailyPonto, User, UserRole, WorkSchedule
+from src.domain.model import DailyPonto, ExtraHoursRequest, User, UserRole, WorkSchedule
+
+
+def _approve_month(user, minutes, year=2026, month=5):
+    """Approve the positive excess of a closed month for balance assertions."""
+    last_day = calendar.monthrange(year, month)[1]
+    user.extra_hours_requests.append(ExtraHoursRequest(
+        user_id=1,
+        superior_id=2,
+        entry_date=date(year, month, last_day),
+        requested_minutes=minutes,
+        authorized_minutes=minutes,
+        status="approved",
+    ))
 
 def test_daily_balance_calculation_8h_target():
     # User works 8h (480 mins) exactly, should have 0 balance
@@ -19,7 +33,7 @@ def test_daily_balance_calculation_8h_target():
     assert user.total_balance == 0
 
 def test_daily_balance_calculation_overtime():
-    # User works 9h with 1h previously authorized, should have +60 balance.
+    # User works 9h and the closed month's 60-minute excess is approved.
     schedule = WorkSchedule(user_id=1, expected_arrival=time(8,0), expected_lunch_start=time(12,0), expected_lunch_end=time(13,0), expected_departure=time(17,0))
     user = User(email="test@test.com", password_hash="hash", role=UserRole.EMPLOYEE, work_schedule=schedule)
     ponto = DailyPonto(
@@ -29,9 +43,9 @@ def test_daily_balance_calculation_overtime():
         lunch_start=time(12, 0),
         lunch_end=time(13, 0),
         departure=time(18, 0),
-        authorized_extra_minutes=60,
     )
     user.time_entries.append(ponto)
+    _approve_month(user, 60)
     # 8-12 = 240m, 13-18 = 300m = 540m. 540 - 480 = 60.
     assert user.total_balance == 60
 
@@ -47,15 +61,15 @@ def test_unauthorized_overtime_does_not_count():
     assert user.total_balance == 0
 
 
-def test_overtime_is_capped_at_the_authorized_minutes():
+def test_overtime_is_capped_at_the_approved_month_excess():
     user = _user_with_schedule(_lunch_schedule())
     ponto = user.time_entries[0]
     ponto.arrival = time(8, 0)
     ponto.lunch_start = time(12, 0)
     ponto.lunch_end = time(13, 0)
     ponto.departure = time(18, 30)
-    ponto.authorized_extra_minutes = 30
-    # 90 extra minutes worked, only 30 were authorized.
+    _approve_month(user, 30)
+    # 90 extra minutes worked in the month, only 30 were approved.
     assert user.total_balance == 30
 
 def test_manager_time_tracking():
@@ -93,8 +107,8 @@ def test_total_balance_only_complete_days():
     schedule = WorkSchedule(user_id=1, expected_arrival=time(8,0), expected_lunch_start=time(12,0), expected_lunch_end=time(13,0), expected_departure=time(17,0))
     user = User(email="test@test.com", password_hash="hash", role=UserRole.EMPLOYEE, work_schedule=schedule)
     
-    # Complete day (9h worked, 1h authorized -> +60 balance)
-    ponto1 = DailyPonto(user_id=1, entry_date=date(2026, 5, 4), arrival=time(8, 0), lunch_start=time(12, 0), lunch_end=time(13, 0), departure=time(18, 0), authorized_extra_minutes=60)
+    # Complete day (9h worked -> +60 raw balance)
+    ponto1 = DailyPonto(user_id=1, entry_date=date(2026, 5, 4), arrival=time(8, 0), lunch_start=time(12, 0), lunch_end=time(13, 0), departure=time(18, 0))
     # Incomplete day (only arrival -> should be ignored)
     ponto2 = DailyPonto(user_id=1, entry_date=date(2026, 5, 5), arrival=time(8, 0))
     
@@ -157,7 +171,7 @@ def test_approved_late_arrival_preserves_overtime():
     ponto.departure = time(18, 0)
     ponto.arrival_late = True
     ponto.arrival_late_approved = True
-    ponto.authorized_extra_minutes = 60
+    _approve_month(user, 60)
     assert user.total_balance == 60
 
 
@@ -227,7 +241,7 @@ def test_approved_late_lunch_return_after_late_lunch_start_keeps_real_return():
     ponto.lunch_end_late_approved = True
     ponto.departure_early = True
     ponto.departure_early_approved = True
-    ponto.authorized_extra_minutes = 55
+    _approve_month(user, 55)
     # Worked = (08:00-16:00) + (16:05-18:00) = 480 + 115 = 595. Target = 540 (9h day),
     # so balance = 55. Without the guard lunch_end becomes 13:00 -> 480 + 300 = 780 -> +240.
     assert user.total_balance == 55
@@ -247,7 +261,7 @@ def test_approved_late_arrival_and_late_lunch_return_keep_real_return():
     ponto.arrival_late_approved = True
     ponto.lunch_end_late = True
     ponto.lunch_end_late_approved = True
-    ponto.authorized_extra_minutes = 115
+    _approve_month(user, 115)
     # Late arrival approved (neutralized to expected 08:00). Worked = (08:00-15:00) +
     # (15:05-18:00) = 420 + 175 = 595. Target = 480, so balance = 115. Without the guard
     # lunch_end becomes 13:00 -> 420 + 300 = 720 -> +240.

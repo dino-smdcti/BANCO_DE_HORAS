@@ -289,7 +289,6 @@ daily_pontos = Table(
     Column("lunch_start_early_approved", Boolean, default=False),
     Column("lunch_start_early_excused", Boolean, default=False),
     Column("excused_minutes", Integer, default=0),
-    Column("authorized_extra_minutes", Integer, default=0),
     UniqueConstraint("user_id", "entry_date", name="unique_user_entry_date"),
 )
 
@@ -461,6 +460,13 @@ def _user_properties():
                         users.c.birth_date,
                 ),
                 "time_entries": relationship(DailyPonto, backref="user", order_by=daily_pontos.c.entry_date, cascade="all, delete-orphan"),
+                "extra_hours_requests": relationship(
+                        ExtraHoursRequest,
+                        foreign_keys=[extra_hours_requests.c.user_id],
+                        backref="user",
+                        order_by=extra_hours_requests.c.entry_date.desc(),
+                        cascade="all, delete-orphan",
+                ),
                 "vacations": relationship(Vacation, backref="user", cascade="all, delete-orphan"),
                 "attestations": relationship(Attestation, backref="user", order_by=attestations.c.start_date, cascade="all, delete-orphan"),
                 "work_schedule": relationship(WorkSchedule, backref="user", uselist=False, cascade="all, delete-orphan"),

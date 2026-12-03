@@ -1,6 +1,6 @@
 import unittest
 from datetime import date, time
-from src.domain.model import User, WorkSchedule, DailyPonto, PontoStatus
+from src.domain.model import User, WorkSchedule, DailyPonto, ExtraHoursRequest, PontoStatus
 
 class TestExhaustiveBalance(unittest.TestCase):
     def test_combinations(self):
@@ -42,10 +42,18 @@ class TestExhaustiveBalance(unittest.TestCase):
             ponto.lunch_start = lunch_start
             ponto.lunch_end = lunch_end
             ponto.has_lunch_break = has_lunch
-            # Positive overtime only counts when authorized for the day.
-            ponto.authorized_extra_minutes = max(expected_bal, 0)
 
             user.time_entries.append(ponto)
+            # A closed month keeps its positive excess only when approved.
+            if expected_bal > 0:
+                user.extra_hours_requests.append(ExtraHoursRequest(
+                    user_id=1,
+                    superior_id=2,
+                    entry_date=date(2026, 5, 31),
+                    requested_minutes=expected_bal,
+                    authorized_minutes=expected_bal,
+                    status="approved",
+                ))
             # Logic check
             actual_worked = ponto.worked_minutes
             actual_target = target

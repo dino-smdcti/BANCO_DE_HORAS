@@ -5,7 +5,7 @@ from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import select
 
-from src.domain.model import JourneyType, PontoStatus, UserProfile, UserRole
+from src.domain.model import JourneyType, PontoStatus, UserProfile, UserRole, monthly_balance_summary
 from src.entrypoints import flask_app
 from src.entrypoints.decorators import handle_errors, manager_required, role_required
 from src.entrypoints.forms import JourneyTypeForm, ProfileForm, RegisterForm, WorkScheduleForm
@@ -16,6 +16,7 @@ from src.entrypoints.web_helpers import (
         new_uow,
         parse_date,
         parse_date_arg,
+        parse_month_arg,
         parse_time,
         redirect_to_employee_logs,
 )
@@ -243,6 +244,7 @@ def _clock_request_row(uow, request):
 def extra_hours_panel():
         uow = new_uow()
         with uow:
+                services.ensure_month_end_requests(uow)
                 if current_user.role in ADMIN_ROLES:
                         requests = services.list_all_extra_hours(uow)
                 else:
@@ -272,14 +274,14 @@ def review_extra_hours_route(request_id):
 def authorize_extra_hours_route(employee_id):
         uow = new_uow()
         try:
-                entry_date = parse_date_arg(request.form.get("entry_date"))
+                period = parse_month_arg(request.form.get("month"))
                 raw_hours = request.form.get("hours")
-                minutes = int(round(float(raw_hours) * 60)) if raw_hours else 0
+                minutes = int(round(float(raw_hours) * 60)) if raw_hours else None
                 services.authorize_extra_hours(
-                        uow, int(current_user.id), employee_id, entry_date, minutes,
+                        uow, int(current_user.id), employee_id, period, minutes,
                         request.form.get("reason"),
                 )
-                flash("Horas extras autorizadas com sucesso.", "success")
+                flash("Saldo mensal de horas extras autorizado com sucesso.", "success")
         except (ValueError, PermissionError) as error:
                 flash(str(error), "danger")
         return redirect_to_employee_logs(employee_id)
@@ -291,6 +293,7 @@ def _extra_hours_row(uow, request):
                 "id": request.request_id,
                 "requester": (requester.profile.full_name or requester.email) if requester else "-",
                 "entry_date": request.entry_date,
+                "period_label": request.entry_date.strftime("%m/%Y"),
                 "requested_minutes": request.requested_minutes,
                 "authorized_minutes": request.authorized_minutes,
                 "reason": request.reason,
@@ -849,6 +852,7 @@ def _render_archived(uow):
 
 
 def _render_management_panel(uow):
+        services.ensure_month_end_requests(uow)
         employees = services.get_all_employees(uow, requester_id=int(current_user.id))
         _refresh_all(uow, employees)
         return render_template(
@@ -956,6 +960,7 @@ def _apply_analysis_date(uow, employee_id, start_date):
 
 
 def _render_employee_logs(uow, employee_id):
+        services.ensure_month_end_requests(uow, employee_id)
         employee = uow.users.get_user_by_id(employee_id)
         if not employee:
                 flash("Funcionário não encontrado.", "danger")
@@ -965,7 +970,17 @@ def _render_employee_logs(uow, employee_id):
         end_date = parse_date(request.args.get("end_date"))
         recent_entries = _filter_log_entries(employee.time_entries, start_date, end_date)
         attestations = sorted(employee.attestations, key=lambda att: att.start_date, reverse=True)
-        return render_template("view_employee_logs.html", employee=employee, recent_entries=recent_entries, attestations=attestations)
+        month_summaries = {
+                f"{row['year']:04d}-{row['month']:02d}": row
+                for row in monthly_balance_summary(employee)
+        }
+        return render_template(
+                "view_employee_logs.html",
+                employee=employee,
+                recent_entries=recent_entries,
+                attestations=attestations,
+                month_summaries=month_summaries,
+        )
 
 
 def _filter_log_entries(entries, start_date, end_date):

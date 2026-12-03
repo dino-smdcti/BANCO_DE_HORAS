@@ -30,6 +30,7 @@ FALLBACK_ANALYSIS_DATE = date(2026, 1, 1)
 
 # strftime/strptime formats used across entrypoints for dates and times.
 DATE_FORMAT = "%Y-%m-%d"
+MONTH_FORMAT = "%Y-%m"
 TIME_FORMAT = "%H:%M"
 DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -342,9 +343,10 @@ CORRECTION_STATUS_REJECTED = "rejected"
 CLOCK_REQUEST_KIND_FALTA = "falta"
 CLOCK_REQUEST_KIND_ATRASO = "atraso"
 
-# Extra-hours authorization: a day can only add positive balance up to the
-# minutes a manager explicitly authorized for it.
-EXTRA_HOURS_MAX_MINUTES = 24 * 60
+# Extra-hours authorization: after a month closes, its positive balance must be
+# approved before it is carried in the bank of hours. This is the sanity cap for
+# a monthly authorization amount (31 days).
+EXTRA_HOURS_MAX_MINUTES = 31 * 24 * 60
 
 # Workforce task statuses — these double as the kanban board stages.
 TASK_STATUS_BACKLOG = "backlog"

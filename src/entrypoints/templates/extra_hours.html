@@ -8,8 +8,8 @@
 
 <div class="alert alert-info small">
     <i class="bi bi-info-circle"></i>
-    O tempo trabalhado após a jornada só entra no banco de horas quando autorizado.
-    Aprovar uma solicitação libera exatamente os minutos pedidos; o restante continua sem efeito.
+    As horas após a jornada são registradas normalmente durante o mês. No fechamento, o saldo positivo
+    do mês precisa ser aprovado para continuar no banco de horas. Saldos negativos são mantidos integralmente.
 </div>
 
 <div class="card shadow">
@@ -18,8 +18,8 @@
             <thead class="table-light">
                 <tr>
                     <th>Funcionário</th>
-                    <th>Data</th>
-                    <th>Solicitado</th>
+                    <th>Mês</th>
+                    <th>Saldo do mês</th>
                     <th>Autorizado</th>
                     <th>Motivo</th>
                     <th>Status</th>
@@ -30,7 +30,7 @@
                 {% for r in requests %}
                 <tr>
                     <td>{{ r.requester }}</td>
-                    <td>{{ r.entry_date.strftime('%d/%m/%Y') }}</td>
+                    <td>{{ r.period_label }}</td>
                     <td>
                         {{ (r.requested_minutes // 60) }}h {{ (r.requested_minutes % 60) }}m
                     </td>
